@@ -89,6 +89,31 @@
   <p class="manifesto-text" id="manifesto">What you just watched isn't a concept. It's how <em>Kawai</em> already runs: engineers who know the specification, <em>LionO Sight</em> holding every order as one record, <em>and</em> <em>Lucem,</em> our AI supervisor, watching every mile. Together they <em>deliver</em> <em>Nigeria's</em> <em>future,</em> and it is already operating. You can have it <em>today.</em></p>
 </section>
 
+<!-- ============ LUCEM ============ -->
+<section class="dark lucem" id="lucem">
+  <div class="lucem-grid">
+    <div class="lucem-copy">
+      <p class="eyebrow reveal"><span class="dot"></span> Lucem · AI supervisor · Online</p>
+      <h2 class="reveal">Digital eyes on<br><span class="muted">every mile.</span></h2>
+      <p class="lede reveal">Meet <strong>Lucem</strong>, our AI supervisor. Lucem never sleeps. It watches every inbox, purchase order, vessel, customs file and delivery across the business, spotting slippage before it becomes delay, chasing what's overdue, and starting each day with the team aligned on exactly what has to move.</p>
+      <p class="lede reveal">Our people make the decisions. Lucem makes sure nothing waits.</p>
+      <ul class="lucem-points reveal">
+        <li><b>24/7</b><span>Watch over every order, vessel and document</span></li>
+        <li><b>&lt;1 min</b><span>From "where's my order?" to a live answer</span></li>
+        <li><b>Every day</b><span>Morning brief, end-of-day logs, carry-overs assigned</span></li>
+      </ul>
+    </div>
+    <div class="lucem-stage reveal">
+      <div class="board-head"><span><b id="lucem-count">214</b> live items under watch</span><span class="legend"><i class="lg-a"></i>Issue <i class="lg-r"></i>Handling <i class="lg-g"></i>Handled</span></div>
+      <canvas id="lucem-board" aria-label="Lucem's eye sweeping a live operations board of orders, vessels, customs, fleet and team; problems shown in amber are handled and turn green" role="img"></canvas>
+      <div class="lucem-feed">
+        <div class="feed-head"><span>Lucem activity</span><span class="live"><i></i>Live</span></div>
+        <ol id="lucem-log" aria-live="off"></ol>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ============ TRUST STRIP ============ -->
 <section class="light trust" id="clients">
   <h2 class="center reveal">The supply chain behind<br>Nigeria's landmark projects.</h2>
@@ -132,6 +157,15 @@
     <div class="stat reveal"><div class="roll" data-to="5">0</div><h4>Consolidation<br>hubs</h4><p>Genoa, Istanbul, Durban, Shanghai and the UK, for fewer part-shipments, lower landed cost.</p></div>
     <div class="stat reveal"><div class="roll" data-to="11" data-suffix="k+">0</div><h4>Homes & businesses<br>in the solar pipeline</h4><p>Middle Belt programme: design, procurement and installation.</p></div>
     <div class="stat reveal"><div class="roll" data-to="1" data-pulse>0</div><h4>Point of<br>accountability</h4><p>One partner from brief to installation. Fewer handoffs, clearer ownership.</p></div>
+  </div>
+</section>
+
+<!-- ============ NETWORK ============ -->
+<section class="light network" id="network">
+  <p class="eyebrow dark-eyebrow reveal">Global network</p>
+  <h2 class="reveal">Sourced worldwide.<br><span class="muted-dark">Delivered across Nigeria.</span></h2>
+  <div class="map reveal">
+    <svg id="netmap" viewBox="0 0 1000 560" aria-label="Map of frequent sourcing routes from London, Hamburg, Genoa, Istanbul, Durban and Shanghai to Lagos"></svg>
   </div>
 </section>
 
@@ -192,31 +226,6 @@
   </div>
 </section>
 
-<!-- ============ LUCEM ============ -->
-<section class="dark lucem" id="lucem">
-  <div class="lucem-grid">
-    <div class="lucem-copy">
-      <p class="eyebrow reveal"><span class="dot"></span> Lucem · AI supervisor · Online</p>
-      <h2 class="reveal">Digital eyes on<br><span class="muted">every mile.</span></h2>
-      <p class="lede reveal">Meet <strong>Lucem</strong>, our AI supervisor. Lucem never sleeps. It watches every inbox, purchase order, vessel, customs file and delivery across the business, spotting slippage before it becomes delay, chasing what's overdue, and starting each day with the team aligned on exactly what has to move.</p>
-      <p class="lede reveal">Our people make the decisions. Lucem makes sure nothing waits.</p>
-      <ul class="lucem-points reveal">
-        <li><b>24/7</b><span>Watch over every order, vessel and document</span></li>
-        <li><b>&lt;1 min</b><span>From "where's my order?" to a live answer</span></li>
-        <li><b>Every day</b><span>Morning brief, end-of-day logs, carry-overs assigned</span></li>
-      </ul>
-    </div>
-    <div class="lucem-stage reveal">
-      <div class="board-head"><span><b id="lucem-count">214</b> live items under watch</span><span class="legend"><i class="lg-a"></i>Issue <i class="lg-r"></i>Handling <i class="lg-g"></i>Handled</span></div>
-      <canvas id="lucem-board" aria-label="Lucem's eye sweeping a live operations board of orders, vessels, customs, fleet and team; problems shown in amber are handled and turn green" role="img"></canvas>
-      <div class="lucem-feed">
-        <div class="feed-head"><span>Lucem activity</span><span class="live"><i></i>Live</span></div>
-        <ol id="lucem-log" aria-live="off"></ol>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- ============ CAPABILITIES ============ -->
 <section class="dark caps" id="capabilities">
   <p class="eyebrow reveal">What we deliver</p>
@@ -240,15 +249,6 @@
       <p>Solar for healthcare and public institutions: primary healthcare centre deployments across South West Nigeria in 2024–2026, now scaling to the Middle Belt.</p>
       <a href="#contact" class="link light-link">Talk renewables →</a>
     </article>
-  </div>
-</section>
-
-<!-- ============ NETWORK ============ -->
-<section class="light network" id="network">
-  <p class="eyebrow dark-eyebrow reveal">Global network</p>
-  <h2 class="reveal">Sourced worldwide.<br><span class="muted-dark">Delivered across Nigeria.</span></h2>
-  <div class="map reveal">
-    <svg id="netmap" viewBox="0 0 1000 560" aria-label="Map of frequent sourcing routes from London, Hamburg, Genoa, Istanbul, Durban and Shanghai to Lagos"></svg>
   </div>
 </section>
 
