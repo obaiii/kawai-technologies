@@ -4,6 +4,16 @@
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12 });
   document.querySelectorAll('.reveal').forEach(el => io.observe(el));
 
+  // Stat counters replay every time a card comes back into view: they start when
+  // half visible and reset once fully out of view.
+  const watchReplay = (el, play, reset) => {
+    let played = false;
+    new IntersectionObserver(es => es.forEach(e => {
+      if (e.intersectionRatio >= 0.5 && !played) { played = true; play(); }
+      else if (!e.isIntersecting && played) { played = false; reset(); }
+    }), { threshold: [0, 0.5] }).observe(el);
+  };
+
   // rolling digit counters (Terminal-style odometer)
   document.querySelectorAll('.roll[data-to]').forEach(el => {
     const to = String(el.dataset.to), suffix = el.dataset.suffix || '';
@@ -15,11 +25,15 @@
       inner.dataset.d = d; w.appendChild(inner); el.appendChild(w);
     });
     if (suffix) { const s = document.createElement('span'); s.textContent = suffix; s.style.color = 'var(--red-hot)'; el.appendChild(s); }
-    new IntersectionObserver((es, o) => es.forEach(e => {
-      if (!e.isIntersecting) return;
-      el.querySelectorAll('.digit > span').forEach((s, i) => setTimeout(() => { s.style.transform = `translateY(-${s.dataset.d}em)`; }, i * 120));
-      o.disconnect();
-    }), { threshold: 0.5 }).observe(el);
+    const reels = el.querySelectorAll('.digit > span');
+    let timers = [];
+    watchReplay(el, () => {
+      reels.forEach((s, i) => timers.push(setTimeout(() => { s.style.transform = `translateY(-${s.dataset.d}em)`; }, i * 120)));
+      timers.push(setTimeout(() => el.classList.add('landed'), reels.length * 120 + 1600));
+    }, () => {
+      timers.forEach(clearTimeout); timers = []; el.classList.remove('landed');
+      reels.forEach(s => { s.style.transition = 'none'; s.style.transform = 'translateY(0)'; void s.offsetWidth; s.style.transition = ''; });
+    });
   });
 
   // "Global": count up through the world's countries, then land on the word (about 2 s)
@@ -27,17 +41,17 @@
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const word = el.textContent.trim(), N = +el.dataset.count;
     el.setAttribute('aria-label', word); el.textContent = '0';
-    new IntersectionObserver((es, o) => es.forEach(e => {
-      if (!e.isIntersecting) return; o.disconnect();
+    let raf = 0, tmo = 0;
+    watchReplay(el, () => {
       const t0 = performance.now(), RUN = 1700;
       const step = now => {
         const k = Math.min(1, (now - t0) / RUN);
         el.textContent = String(Math.max(1, Math.round(N * (1 - Math.pow(1 - k, 1.6)))));
-        if (k < 1) requestAnimationFrame(step);
-        else setTimeout(() => { el.textContent = word; el.classList.add('landed'); }, 250);
+        if (k < 1) raf = requestAnimationFrame(step);
+        else tmo = setTimeout(() => { el.textContent = word; el.classList.add('landed'); }, 250);
       };
-      requestAnimationFrame(step);
-    }), { threshold: 0.5 }).observe(el);
+      raf = requestAnimationFrame(step);
+    }, () => { cancelAnimationFrame(raf); clearTimeout(tmo); el.classList.remove('landed'); el.textContent = '0'; });
   });
 
   // tabs: cycle automatically while in view; pause on hover or focus, restart the timer after a click

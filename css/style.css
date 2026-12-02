@@ -125,6 +125,11 @@ body.copy-off .hero-copy { opacity: 0; transform: translateY(-12px); }
 .roll { font-family: var(--sans); font-size: clamp(3.4rem, 6vw, 5.4rem); letter-spacing: -.05em; color: #fff; line-height: 1; margin-bottom: 0; }
 .roll-word { letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .roll-word.landed { animation: rollLand .4s cubic-bezier(.2,.8,.2,1); }
+/* "1 point of accountability": a slow pulse once it has landed */
+.roll[data-pulse] { transform-origin: left center; }
+.roll[data-pulse].landed { animation: accPulse 3s ease-in-out infinite; }
+@keyframes accPulse { 0%, 100% { transform: scale(1); text-shadow: 0 0 0 rgba(255,59,59,0); } 50% { transform: scale(1.07); text-shadow: 0 0 26px rgba(255,59,59,.55); } }
+@media (prefers-reduced-motion: reduce) { .roll[data-pulse].landed { animation: none; } }
 @keyframes rollLand { from { opacity: .25; transform: translateY(.18em); } to { opacity: 1; transform: none; } }
 .roll .digit { display: inline-block; height: 1em; overflow: hidden; vertical-align: top; }
 .roll .digit span { display: block; transition: transform 1.6s cubic-bezier(.2,.8,.2,1); }
@@ -183,6 +188,8 @@ body.copy-off .hero-copy { opacity: 0; transform: translateY(-12px); }
 .client { border: 1px solid var(--line); padding: 2rem 1.6rem; min-height: 230px; background: rgba(255,255,255,.02); }
 .client h4 { font-size: 1.15rem; font-weight: 500; margin-bottom: 1rem; color: #fff; }
 .client p { color: var(--mute); line-height: 1.55; font-size: .94rem; }
+.creds-only { padding-top: clamp(56px, 7vw, 96px); padding-bottom: clamp(56px, 7vw, 96px); }
+.creds-only .creds { margin-top: 1.4rem; }
 .creds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); margin-top: 3rem; border: 1px solid var(--line); }
 .creds div { background: var(--ink); padding: 1.3rem 1rem; display: flex; flex-direction: column; gap: .35rem; }
 .creds strong { font-family: var(--mono); font-size: .82rem; letter-spacing: .06em; color: #fff; }
