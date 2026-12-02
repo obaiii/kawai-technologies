@@ -184,7 +184,7 @@
       }
     }
   }
-  function plane(x, y, t, ang = 0, scaleP = 1) {
+  function plane(x, y, t, ang = 0, scaleP = 1, doors = {}) { // doors.aft / doors.fwd: 0..1 cargo door opening (omit for none)
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(scaleP, scaleP);
     stroke(C.line, 1.5);
     // fuselage
@@ -202,8 +202,17 @@
     // engine
     stroke(C.line, 1.2); ctx.strokeRect(-40, 40, 50, 18);
     // windows
-    for (let i = 0; i < 8; i++) { stroke(C.dim, 1); ctx.strokeRect(10 + i * 22, -8, 8, 9); }
-    livery(-150, -12, 110); // clear of the aft cargo door (local x -228..-177)
+    for (let i = 0; i < 6; i++) { stroke(C.dim, 1); ctx.strokeRect(10 + i * 22, -8, 8, 9); }
+    // cargo doors inside the fuselage outline (top -20, bottom 26): aft just ahead of the fin, forward behind the nose; both open upward
+    [['aft', -168, -120], ['fwd', 148, 199]].forEach(([k, dx0, dx1]) => {
+      const o = ease(clamp(doors[k] || 0)), dt = -17, db = 22;
+      if (o < 0.001) { stroke(C.dim, 1); ctx.strokeRect(dx0, dt, dx1 - dx0, db - dt); return; } // shut: a faint seam on every plane
+      ctx.save(); ctx.fillStyle = `rgba(2,4,10,${0.92 * o})`; ctx.fillRect(dx0, dt, dx1 - dx0, db - dt);
+      stroke(C.red, 1.4, 10); ctx.strokeRect(dx0, dt, dx1 - dx0, db - dt);
+      if (o > 0.02) { ctx.fillStyle = 'rgba(40,6,8,0.9)'; poly([[dx0, dt], [dx1, dt], [dx1 - 8 * o, dt - 36 * o], [dx0 - 8 * o, dt - 36 * o]], true); ctx.fill(); ctx.stroke(); }
+      ctx.restore();
+    });
+    livery(-108, -12, 104); // between the aft cargo door (local x -168..-120) and the windows
     text('CARGO', 12, 18, C.dim, '600 10px "JetBrains Mono", monospace');
     ctx.restore();
   }
@@ -795,13 +804,12 @@
       poly([[X + 200, GROUND - 330], [X + 320, GROUND - 330], [X + 340, GROUND - 390], [X + 180, GROUND - 390]], true); ctx.stroke();
       text('LOS', X + 238, GROUND - 350, C.dim, '600 13px "JetBrains Mono", monospace');
       const pdx = 620 * herm(seg(lt, 0.86, 1), 0, 0.27);       // taxis out to where scene 12 takes off
-      if (role !== 'prev') plane(X + 1180 + pdx, GROUND - 120, T, 0, 1.25);
+      if (role !== 'prev') plane(X + 1180 + pdx, GROUND - 120, T, 0, 1.25, { aft: seg(lt, 0, 0.08) * (1 - seg(lt, 0.8, 0.86)) }); // aft door: world X+970..X+1030
       // belt loader up to cargo door
-      const b0 = [X + 620, GROUND - 40], b1 = [X + 900, GROUND - 112];
+      const b0 = [X + 720, GROUND - 40], b1 = [X + 985, GROUND - 96];
       stroke(C.line, 1.6); L(b0[0], b0[1], b1[0], b1[1]); L(b0[0], b0[1] + 12, b1[0], b1[1] + 12);
       for (let i = 0; i < 16; i++) { const k = fract(i / 16 + T * 0.4); stroke(C.faint, 1); L(lerp(b0[0], b1[0], k), lerp(b0[1], b1[1], k), lerp(b0[0], b1[0], k), lerp(b0[1], b1[1], k) + 12); }
-      box(X + 600, GROUND, 10, 260, 40, 50, C.line, 1.2);
-      if (lt < 0.86) { stroke(C.red, 1.4, 10); ctx.strokeRect(X + 895, GROUND - 146, 64, 50); } // cargo door, shut once loaded
+      box(X + 700, GROUND, 10, 270, 40, 50, C.line, 1.2);
       // crate path: dolly → belt → door
       const k1 = seg(lt, 0, 0.3), k2 = seg(lt, 0.3, 0.8);
       let cx, cy;
@@ -832,15 +840,18 @@
   scene({ id: 'abv', dur: 2, num: '13', title: 'Touchdown', place: 'Nnamdi Azikiwe Intl · Abuja', status: 8, doc: 'Collected ABV cargo · 11:52 WAT',
     draw(lt, X, T, role) {
       ground(X);
-      if (role !== 'next') plane(X + 360, GROUND - 120, T, 0, 1.25);
-      const b0 = [X + 560, GROUND - 112], b1 = [X + 820, GROUND - 40];
+      // forward cargo door (world X+545..X+609) swings open on stand; the belt loader's top sits at its sill
+      if (role !== 'next') plane(X + 360, GROUND - 120, T, 0, 1.25, { fwd: seg(lt, 0, 0.06) * (1 - seg(lt, 0.5, 0.6)) });
+      const b0 = [X + 594, GROUND - 96], b1 = [X + 866, GROUND - 40], CO = 40; // crate sits CO left of the belt line
       stroke(C.line, 1.6); L(b0[0], b0[1], b1[0], b1[1]); L(b0[0], b0[1] + 12, b1[0], b1[1] + 12);
+      for (let i = 0; i < 14; i++) { const kk = fract(i / 14 - T * 0.4); stroke(C.faint, 1); L(lerp(b0[0], b1[0], kk), lerp(b0[1], b1[1], kk), lerp(b0[0], b1[0], kk), lerp(b0[1], b1[1], kk) + 12); }
+      box(X + 606, GROUND, 10, 260, 40, 50, C.line, 1.2);  // belt loader base, as at MMIA
       const k = seg(lt, 0.05, 0.38), k2 = seg(lt, 0.38, 0.58);
       // loaded, the van pulls away during the cut and is already driving when scene 14 opens
       const vx = X + 1000 + 1000 * herm(seg(lt, 0.62, 1), 0, 0.684);
       if (role !== 'prev') van(vx, GROUND, T);
-      if (k2 <= 0) { if (role !== 'next') { const cx = lerp(b0[0], b1[0], k), cy = lerp(b0[1], b1[1], k); crate(cx, cy, 20, 40); } } // unloaded once the plane is on stand
-      else if (k2 < 1) { const cx = lerp(b1[0], vx + 40, ease(k2)), cy = lerp(b1[1], GROUND - 40, ease(k2)) - Math.sin(k2 * Math.PI) * 60; crate(cx, cy, 20, 40); }
+      if (k2 <= 0) { if (role !== 'next') { const cx = lerp(b0[0], b1[0], k) - CO, cy = lerp(b0[1], b1[1], k); crate(cx, cy, 20, 40); } } // unloaded once the plane is on stand
+      else if (k2 < 1) { const cx = lerp(b1[0] - CO, vx + 40, ease(k2)), cy = lerp(b1[1], GROUND - 40, ease(k2)) - Math.sin(k2 * Math.PI) * 60; crate(cx, cy, 20, 40); }
       text('ABUJA · FCT', X + 1050, 200, C.white, '600 34px "JetBrains Mono", monospace');
     } });
 
