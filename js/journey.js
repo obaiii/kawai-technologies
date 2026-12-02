@@ -311,7 +311,9 @@
     const lines = mode === 'in'
       ? ['From:    Head of Projects, Abuja site', 'To:      projects@kawaitechnologies.com', 'Subject: Client RFQ: 40 × inverter control units', '', 'Hello Kawai,', 'We need 40 units to our spec, delivered', 'to site in Abuja. Spec sheet attached.', 'Can you own it end to end?']
       : ['From:    Head of Projects, Abuja site', 'To:      projects@kawaitechnologies.com', 'Subject: RE: Client RFQ: 40 × inverter control units', '', 'Received in full, on spec, on site.', 'POD signed 14:32 WAT.', '', 'Thank you, Kawai.'];
-    const chars = Math.floor(seg(lt, 0.05, mode === 'in' ? 0.62 : 0.5) * lines.join('').length);
+    const typed = lines.join(''), typeK = seg(lt, 0.05, mode === 'in' ? 0.62 : 0.5);
+    const chars = Math.floor(typeK * typed.length);
+    if (mode === 'in') hands(cxm, typed, chars, typeK > 0 && typeK < 1, lt);
     let used = 0;
     lines.forEach((ln, i) => {
       const n = clamp(chars - used, 0, ln.length); used += ln.length;
@@ -340,6 +342,57 @@
         ctx.globalAlpha = 1;
       }
     }
+  }
+  // Two wireframe hands on the keyboard. While the email is being typed, the
+  // finger that would hit each character (touch-typing layout) taps down.
+  const FINGER = {};
+  [['qaz1`', 0], ['wsx2', 1], ['edc3', 2], ['rfvtgb45', 3], ['yhnujm67', 5], ['ik,8', 6], ['ol.9', 7], ["p;/:0-'", 8]]
+    .forEach(([ks, f]) => [...ks].forEach(c => { FINGER[c] = f; }));
+  function fingerFor(ch) { if (ch === ' ') return 4; const f = FINGER[ch.toLowerCase()]; return f === undefined ? 8 : f; }
+  function hands(cxm, typed, chars, typing, lt) {
+    const top = GROUND - DESK - 16;                           // key tops
+    const press = new Array(10).fill(0);
+    if (typing) [1, 0.55, 0.25].forEach((wt, j) => { const ch = typed[chars - 1 - j]; if (ch) { const f = fingerFor(ch); press[f] = Math.max(press[f], wt); } });
+    const HC = 'rgba(170,190,255,0.8)', HF = 'rgba(6,10,22,0.97)';
+    const capsule = (a, b, wd) => {                          // outlined finger
+      ctx.lineCap = 'round';
+      stroke(HC, wd + 2.6); L(a[0], a[1], b[0], b[1]);
+      stroke(HF, wd); L(a[0], a[1], b[0], b[1]);
+      ctx.lineCap = 'butt';
+    };
+    [[-1, cxm - 104], [1, cxm + 16]].forEach(([side, hx], hi) => {
+      const m = x => side < 0 ? x : -x;                      // mirror the right hand
+      const bob = typing ? Math.sin(lt * 70 + hi * 2.1) * 1.2 : 0;
+      // Hands are seen more from above than the desk is, so depth is stretched
+      // vertically around the fingertip row (z = Z0), where they meet the keys.
+      const Z0 = -48;
+      const Q = (x, y, z) => { const p = P(hx + m(x) * 1.15, y + bob, Z0), d = (z - Z0) * 1.15; return [p[0] + d * 0.42, p[1] - d * 0.8]; };
+      // forearm, fading out towards the viewer, with a shirt cuff
+      const w1 = Q(-16, top - 16, -122), w2 = Q(20, top - 16, -122), e1 = Q(-48, top - 4, -205), e2 = Q(-6, top - 4, -205);
+      const g = ctx.createLinearGradient((w1[0] + w2[0]) / 2, (w1[1] + w2[1]) / 2, (e1[0] + e2[0]) / 2, (e1[1] + e2[1]) / 2);
+      g.addColorStop(0, HF); g.addColorStop(0.55, 'rgba(6,10,22,0.8)'); g.addColorStop(1, 'rgba(6,10,22,0)');
+      ctx.shadowBlur = 0; ctx.fillStyle = g; poly([w1, w2, e2, e1], true); ctx.fill();
+      const gl = ctx.createLinearGradient((w1[0] + w2[0]) / 2, (w1[1] + w2[1]) / 2, (e1[0] + e2[0]) / 2, (e1[1] + e2[1]) / 2);
+      gl.addColorStop(0, HC); gl.addColorStop(1, 'rgba(170,190,255,0)');
+      stroke(gl, 1.3); L(w1[0], w1[1], e1[0], e1[1]); L(w2[0], w2[1], e2[0], e2[1]);
+      stroke('rgba(170,190,255,0.45)', 1);
+      [-134, -142].forEach(z => { const k = (z + 122) / -83, a = Q(lerp(-16, -48, k), top - 16 + 12 * k, z), b = Q(lerp(20, -6, k), top - 16 + 12 * k, z); L(a[0], a[1], b[0], b[1]); });
+      // fingers: [x offset, length], pinky → index (left hand order)
+      const fs = side < 0 ? [0, 1, 2, 3] : [8, 7, 6, 5];
+      [[-27, 24], [-12, 29], [3, 32], [18, 29]].forEach(([fx, len], j) => {
+        const p = press[fs[j]];
+        capsule(Q(fx, top - 15, -80), Q(fx + 1, top - 8 + 9 * p, -80 + len - 4 * p), j === 0 ? 8.5 : 10.5);
+      });
+      // thumb, resting towards the front edge; taps for spaces
+      const tp = hi === 1 ? press[4] : 0;
+      capsule(Q(18, top - 13, -108), Q(34, top - 6 + 5 * tp, -74), 11);
+      // palm (covers the finger roots)
+      const palm = [[-34, -82], [26, -82], [32, -100], [22, -121], [-18, -123], [-33, -104]].map(([x, z], k) => Q(x, top - 16 - (k > 2 ? 1 : 0), z));
+      ctx.shadowBlur = 0; ctx.fillStyle = HF; poly(palm, true); ctx.fill();
+      stroke(HC, 1.3); poly(palm, true); ctx.stroke();
+      stroke('rgba(170,190,255,0.3)', 1);                     // knuckle line
+      const k1 = Q(-28, top - 16, -86), k2 = Q(22, top - 16, -86); L(k1[0], k1[1], k2[0], k2[1]);
+    });
   }
   function alongPath(path, k) {
     let tot = 0; const ls = [];
