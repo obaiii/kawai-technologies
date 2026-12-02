@@ -83,6 +83,7 @@ body.copy-off .hero-copy { opacity: 0; transform: translateY(-12px); }
 .hud-rail li { margin-right: 4px; font-size: .62rem; letter-spacing: .06em; text-transform: uppercase; color: rgba(139,151,184,.55); padding-top: 8px; border-top: 2px solid rgba(255,255,255,.1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .3s, border-color .3s; }
 .hud-rail li.on { color: #cfd8ff; border-color: rgba(207,216,255,.55); }
 .hud-rail li.now { color: #fff; border-color: var(--red-hot); box-shadow: 0 -6px 14px -8px var(--red-hot); }
+@media (max-width: 1180px) { .hud-rail li { font-size: .58rem; letter-spacing: .02em; } } /* every stage name whole on laptops */
 
 .hud-bottom { display: flex; align-items: center; gap: 10px; }
 .hud-btn { font-family: var(--mono); font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: #fff; background: rgba(255,255,255,.06); border: 1px solid var(--line); padding: .45rem .7rem; border-radius: 6px; cursor: pointer; }
@@ -122,7 +123,9 @@ body.copy-off .hero-copy { opacity: 0; transform: translateY(-12px); }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 4rem; }
 .stat { background: linear-gradient(180deg, rgba(27,46,94,.45), rgba(27,46,94,.12)); border: 1px solid var(--line); padding: 2rem 1.6rem; display: flex; flex-direction: column; }
 .roll { font-family: var(--sans); font-size: clamp(3.4rem, 6vw, 5.4rem); letter-spacing: -.05em; color: #fff; line-height: 1; margin-bottom: 0; }
-.roll-word { letter-spacing: -.04em; }
+.roll-word { letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.roll-word.landed { animation: rollLand .4s cubic-bezier(.2,.8,.2,1); }
+@keyframes rollLand { from { opacity: .25; transform: translateY(.18em); } to { opacity: 1; transform: none; } }
 .roll .digit { display: inline-block; height: 1em; overflow: hidden; vertical-align: top; }
 .roll .digit span { display: block; transition: transform 1.6s cubic-bezier(.2,.8,.2,1); }
 .stat h4 { font-weight: 500; font-size: 1.1rem; line-height: 1.25; margin: 3rem 0 .8rem; min-height: 2.5em; }

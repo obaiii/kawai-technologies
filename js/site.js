@@ -22,6 +22,24 @@
     }), { threshold: 0.5 }).observe(el);
   });
 
+  // "Global": count up through the world's countries, then land on the word (about 2 s)
+  document.querySelectorAll('.roll-word[data-count]').forEach(el => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const word = el.textContent.trim(), N = +el.dataset.count;
+    el.setAttribute('aria-label', word); el.textContent = '0';
+    new IntersectionObserver((es, o) => es.forEach(e => {
+      if (!e.isIntersecting) return; o.disconnect();
+      const t0 = performance.now(), RUN = 1700;
+      const step = now => {
+        const k = Math.min(1, (now - t0) / RUN);
+        el.textContent = String(Math.max(1, Math.round(N * (1 - Math.pow(1 - k, 1.6)))));
+        if (k < 1) requestAnimationFrame(step);
+        else setTimeout(() => { el.textContent = word; el.classList.add('landed'); }, 250);
+      };
+      requestAnimationFrame(step);
+    }), { threshold: 0.5 }).observe(el);
+  });
+
   // tabs: cycle automatically while in view; pause on hover or focus, restart the timer after a click
   const tabs = [...document.querySelectorAll('.tabs button')], panes = document.querySelectorAll('.tabpane');
   const tabBar = document.querySelector('.tabs'), tabWrap = document.querySelector('.platform');

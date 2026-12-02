@@ -535,7 +535,7 @@
       docs.forEach((d, i) => { const a = seg(lt, 0.1 + i * 0.15, 0.2 + i * 0.15); if (a > 0) { ctx.globalAlpha = a; text('› ' + d, X + 240, 170 + TS + i * 30, i % 2 ? C.dim : C.white, '500 15px "JetBrains Mono", monospace'); ctx.globalAlpha = 1; } });
     } });
 
-  scene({ id: 'make', dur: 3.5, scan: [0.3, 0.76], scanLabel: 'LUCEM · FAT verified vs spec', num: '03', title: 'Production', place: 'Manufacturer · Istanbul, TR', status: 1, doc: 'Factory acceptance test passed',
+  scene({ id: 'make', dur: 3.5, scan: [0.52, 0.8], scanLabel: 'LUCEM · FAT verified vs spec', num: '03', title: 'Production', place: 'Manufacturer · Istanbul, TR', status: 1, doc: 'Factory acceptance test passed',
     draw(lt, X, T, role) {
       ground(X);
       // factory shell, sawtooth roof
@@ -548,28 +548,41 @@
       box(X + 80, cy, 10, 1460, 14, 70, C.line, 1.2);
       for (let i = 0; i < 70; i++) { const xx = X + 80 + ((i * 22 + T * 60) % 1460); const a = P(xx, cy - 14, 10), b = P(xx, cy - 14, 80); stroke(C.faint, 1); L(a[0], a[1], b[0], b[1]); }
       for (let i = 0; i < 9; i++) { const a = P(X + 120 + i * 170, cy, 40); stroke(C.dim, 1); L(a[0], a[1], a[0], a[1] + 76); }
-      // our unit is built at the start of the line, under the left arm, then rides the conveyor
+      // Our unit: built under the left arm, carried to the right arm for its factory
+      // acceptance test, then sent on (right arm raised) towards palletising.
       const built = seg(lt, 0.0, 0.4);
-      const ox = lerp(X + 260, X + 1380, seg(lt, 0.42, 0.98));
+      const X1 = X + 260, X2 = X + 960, X3 = X + 1380;
+      const ox = lt < 0.55 ? lerp(X1, X2, ease(seg(lt, 0.42, 0.55))) : lerp(X2, X3, Math.pow(seg(lt, 0.82, 0.98), 2));
       const uh = 34 * Math.max(.15, built);
-      // robot arms: the left one stands at the build spot and works on the unit until it is built
-      [[X + 200, 0, true], [X + 900, 1.3, false]].forEach(([rx, ph, builder]) => {
+      // [base x, phase, reach-in weight, tool]
+      const reachB = 1 - ease(seg(lt, 0.4, 0.5));                                  // builder: on the unit from the start
+      const reachT = ease(seg(lt, 0.5, 0.58)) * (1 - ease(seg(lt, 0.74, 0.82)));   // tester: in while the unit waits
+      [[X + 200, 0, reachB, 'weld'], [X + 900, 1.3, reachT, 'probe']].forEach(([rx, ph, w, tool]) => {
         const base = P(rx, cy - 14, 0); box(rx - 30, GROUND, 0, 60, 30, 40, C.line, 1.2);
         const L1 = 170, L2 = 130, j1 = [base[0], GROUND - 30];
         const a1 = -1.9 + Math.sin(T * 2.4 + ph) * 0.35, a2 = 1.2 + Math.sin(T * 2.4 + ph + 1) * 0.5;
         let j2 = [j1[0] + Math.cos(a1) * L1, j1[1] + Math.sin(a1) * L1], j3 = [j2[0] + Math.cos(a1 + a2) * L2, j2[1] + Math.sin(a1 + a2) * L2];
-        if (builder) {
-          // tool tip on the top of the unit (with a small welding jitter), easing back to the idle sweep once built
-          const top = P(ox + 17, cy - 14 - uh, 43), work = [top[0] + Math.sin(T * 9) * 6, top[1] - 12 + Math.sin(T * 13) * 3];
-          const r = ease(seg(lt, 0.4, 0.55));
-          const tg = [lerp(work[0], j3[0], r), lerp(work[1], j3[1], r)];
+        const raised = tool === 'probe' && lt >= 0.74;                               // tester lifts clear: unit may go
+        if (w > 0 || raised) {
+          // tool tip on top of the unit (welding jitter or a steady probe), blended with the idle sweep
+          const top = P(ox + 17, cy - 14 - uh, 43);
+          const work = tool === 'weld' ? [top[0] + Math.sin(T * 9) * 6, top[1] - 12 + Math.sin(T * 13) * 3] : [top[0] + Math.sin(T * 3) * 3, top[1] - 10];
+          const rest = raised ? [j1[0] + 50, j1[1] - 280] : j3;
+          const tg = [lerp(rest[0], work[0], w), lerp(rest[1], work[1], w)];
           const dx = tg[0] - j1[0], dy = tg[1] - j1[1], d = clamp(Math.hypot(dx, dy), L1 - L2 + 1, L1 + L2 - 1);
           const th = Math.atan2(dy, dx), be = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
           j2 = [j1[0] + Math.cos(th - be) * L1, j1[1] + Math.sin(th - be) * L1];         // elbow up
           const a = Math.atan2(tg[1] - j2[1], tg[0] - j2[0]); j3 = [j2[0] + Math.cos(a) * L2, j2[1] + Math.sin(a) * L2];
-          if (built < 1 && !role) {                                                      // sparks while building
-            ctx.save(); ctx.globalAlpha = 0.5 + 0.5 * Math.sin(T * 30); stroke('#ffcf3d', 1, 6);
-            for (let q = 0; q < 4; q++) { const an = T * 7 + q * 1.7; L(j3[0], j3[1] + 6, j3[0] + Math.cos(an) * 12, j3[1] + 6 + Math.abs(Math.sin(an)) * 10); }
+          if (w > 0.95 && !role) {
+            ctx.save();
+            if (tool === 'weld' && built < 1) {                                          // sparks while building
+              ctx.globalAlpha = 0.5 + 0.5 * Math.sin(T * 30); stroke('#ffcf3d', 1, 6);
+              for (let q = 0; q < 4; q++) { const an = T * 7 + q * 1.7; L(j3[0], j3[1] + 6, j3[0] + Math.cos(an) * 12, j3[1] + 6 + Math.abs(Math.sin(an)) * 10); }
+            } else if (tool === 'probe') {                                               // test pulses: scanning rings, green once passed
+              const pass = lt > 0.7, col = pass ? '#3ddc84' : '#ffcf3d';
+              stroke(col, 1.2, 8);
+              for (let q = 0; q < 2; q++) { const rr = ((T * 1.6 + q * 0.5) % 1); ctx.globalAlpha = 1 - rr; ctx.beginPath(); ctx.ellipse(j3[0], j3[1] + 10, 6 + rr * 22, (6 + rr * 22) * 0.35, 0, 0, 7); ctx.stroke(); }
+            }
             ctx.restore();
           }
         }
@@ -586,7 +599,7 @@
       if (built < 1) {
         ctx.globalAlpha = 0.4 + built * 0.6; box(ox, cy - 14, 26, 34, uh, 34, C.red, 1.6, { glow: 10 }); ctx.globalAlpha = 1;
       } else crate(ox, cy - 14, 26);
-      if (lt > 0.55) tag('UNIT 01/40 · FAT ✓ · S/N KW-IC-26-0001', P(ox + 34, cy - 48, 26)[0], P(ox + 34, cy - 48, 26)[1] - 4, C.red);
+      if (lt > 0.72) tag('UNIT 01/40 · FAT ✓ · S/N KW-IC-26-0001', P(ox + 34, cy - 48, 26)[0], P(ox + 34, cy - 48, 26)[1] - 4, C.red);
     } });
 
   scene({ id: 'pallet', dur: 3, scan: [0.3, 0.62], scanLabel: 'LUCEM · packing list matched', num: '04', title: 'Palletised', place: 'Dispatch bay · Istanbul', status: 2, doc: 'Packing list · 40 units · 312 kg',
