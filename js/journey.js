@@ -355,6 +355,39 @@
         text('✓ DELIVERED · STATUS D · CLOSED', ix + 10, qy + 19, '#3ddc84', '600 12.5px "JetBrains Mono", monospace');
         ctx.globalAlpha = 1;
       }
+      // the happy client: a thumbs-up rises beside the screen, with a little pump
+      const tu = easeOut(seg(lt, 0.6, 0.76));
+      if (tu > 0) thumbsUp(cxm - 360, GROUND - DESK - 56 + (1 - tu) * 90 - Math.sin(seg(lt, 0.78, 0.9) * Math.PI) * 10, tu, seg(lt, 0.74, 0.96));
+    }
+  }
+  function thumbsUp(bx, by, a, spark) { // (bx, by) = wrist, fist above it
+    const HC = 'rgba(170,190,255,0.85)', HF = 'rgba(6,10,22,0.97)', S2 = 1.25;
+    const rr = (x, y, w, h, r, fill = true) => {
+      ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+      if (fill) { ctx.shadowBlur = 0; ctx.fillStyle = HF; ctx.fill(); }
+      ctx.stroke();
+    };
+    ctx.save(); ctx.globalAlpha *= a; ctx.translate(bx, by); ctx.scale(S2, S2);
+    // forearm with shirt cuff, fading out downwards
+    const g = ctx.createLinearGradient(0, 0, 0, 140);
+    g.addColorStop(0, HF); g.addColorStop(0.6, 'rgba(6,10,22,0.8)'); g.addColorStop(1, 'rgba(6,10,22,0)');
+    ctx.shadowBlur = 0; ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-24, -4); ctx.lineTo(18, -4); ctx.lineTo(24, 140); ctx.lineTo(-30, 140); ctx.closePath(); ctx.fill();
+    const gl = ctx.createLinearGradient(0, 0, 0, 140); gl.addColorStop(0, HC); gl.addColorStop(1, 'rgba(170,190,255,0)');
+    stroke(gl, 1.3); L(-24, -4, -30, 140); L(18, -4, 24, 140);
+    stroke('rgba(170,190,255,0.45)', 1); L(-24.6, 12, 18.6, 12); L(-24.9, 20, 18.9, 20);
+    // thumb, back of the fist, four curled fingers
+    stroke(HC, 1.4); rr(-28, -108, 23, 52, 11.5);
+    stroke(HC, 1.4); rr(-30, -68, 52, 68, 14);
+    for (let i = 0; i < 4; i++) { stroke(HC, 1.3); rr(-6, -64 + i * 16, 40, 15, 7.5); }
+    stroke('rgba(170,190,255,0.35)', 1); rr(-23.5, -103.5, 14, 13, 5, false); // thumbnail
+    ctx.restore();
+    // green sparks around the thumb, matching the DELIVERED badge
+    if (spark > 0 && spark < 1) {
+      const sa = Math.sin(spark * Math.PI) * a, tx = bx - 16.5 * S2, ty = by - 112 * S2, r0 = 16 + spark * 10;
+      ctx.save(); ctx.globalAlpha *= sa; stroke('#3ddc84', 1.6, 8);
+      [-160, -120, -60, -20].forEach(d => { const q = d * Math.PI / 180; L(tx + Math.cos(q) * r0, ty + Math.sin(q) * r0, tx + Math.cos(q) * (r0 + 12), ty + Math.sin(q) * (r0 + 12)); });
+      ctx.restore();
     }
   }
   // Two wireframe hands on the keyboard. While the email is being typed, the
