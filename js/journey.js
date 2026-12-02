@@ -55,6 +55,7 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const ease = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const fract = v => v - Math.floor(v);                        // wrap to [0,1) even for negative clocks (rewind runs backwards)
   const seg = (t, a, b) => clamp((t - a) / (b - a));           // remap
   const P = (x, y, z = 0) => [x + z * 0.55, y - z * 0.36];      // oblique 3D
   // cubic Hermite 0→1 with start/end slopes m0, m1 (matches speeds across a scene cut)
@@ -528,7 +529,7 @@
       nodes.forEach((n, i) => { if (!names[i]) return; box(n[0] - 16, n[1] + 16, 0, 32, 32, 20, C.line, 1.2); text(names[i], n[0] - 20, n[1] + 50, C.line, '500 12px "JetBrains Mono", monospace'); });
       // packets
       const path = nodes.map(n => [n[0], n[1]]);
-      for (let k = 0; k < 14; k++) { const p = alongPath(path, (T * 0.23 + k / 14) % 1); ctx.fillStyle = C.dim; ctx.fillRect(p[0] - 2, p[1] - 2, 4, 4); }
+      for (let k = 0; k < 14; k++) { const p = alongPath(path, fract(T * 0.23 + k / 14)); ctx.fillStyle = C.dim; ctx.fillRect(p[0] - 2, p[1] - 2, 4, 4); }
       const p = alongPath(path, easeOut(seg(lt, 0, 0.82))); if (!role) glowDot(p[0], p[1], 8);
       // documents ticker
       const docs = ['RFQ → Q-3107-26 (accepted)', 'PO-2026-0418 → Istanbul supplier', 'Proforma + spec sheet + CoC request', 'Production slot confirmed · wk 06'];
@@ -546,7 +547,7 @@
       // conveyor
       const cy = GROUND - 90;
       box(X + 80, cy, 10, 1460, 14, 70, C.line, 1.2);
-      for (let i = 0; i < 70; i++) { const xx = X + 80 + ((i * 22 + T * 60) % 1460); const a = P(xx, cy - 14, 10), b = P(xx, cy - 14, 80); stroke(C.faint, 1); L(a[0], a[1], b[0], b[1]); }
+      for (let i = 0; i < 70; i++) { const xx = X + 80 + 1460 * fract((i * 22 + T * 60) / 1460); const a = P(xx, cy - 14, 10), b = P(xx, cy - 14, 80); stroke(C.faint, 1); L(a[0], a[1], b[0], b[1]); }
       for (let i = 0; i < 9; i++) { const a = P(X + 120 + i * 170, cy, 40); stroke(C.dim, 1); L(a[0], a[1], a[0], a[1] + 76); }
       // Our unit: built under the left arm, carried to the right arm for its factory
       // acceptance test, then sent on (right arm raised) towards palletising.
@@ -581,7 +582,7 @@
             } else if (tool === 'probe') {                                               // test pulses: scanning rings, green once passed
               const pass = lt > 0.7, col = pass ? '#3ddc84' : '#ffcf3d';
               stroke(col, 1.2, 8);
-              for (let q = 0; q < 2; q++) { const rr = ((T * 1.6 + q * 0.5) % 1); ctx.globalAlpha = 1 - rr; ctx.beginPath(); ctx.ellipse(j3[0], j3[1] + 10, 6 + rr * 22, (6 + rr * 22) * 0.35, 0, 0, 7); ctx.stroke(); }
+              for (let q = 0; q < 2; q++) { const rr = fract(T * 1.6 + q * 0.5); ctx.globalAlpha = 1 - rr; ctx.beginPath(); ctx.ellipse(j3[0], j3[1] + 10, 6 + rr * 22, (6 + rr * 22) * 0.35, 0, 0, 7); ctx.stroke(); }
             }
             ctx.restore();
           }
@@ -592,7 +593,7 @@
       });
       // units on belt — ours is red, built progressively
       for (let i = 0; i < 12; i++) {
-        const xx = X + 40 + ((i * 140 + T * 60) % 1500);
+        const xx = X + 40 + 1500 * fract((i * 140 + T * 60) / 1500);
         box(xx, cy - 14, 26, 34, 34, 34, C.dim, 1);
       }
       if (role) return;                                         // the unit is handed across the cut
@@ -791,7 +792,7 @@
       // belt loader up to cargo door
       const b0 = [X + 620, GROUND - 40], b1 = [X + 900, GROUND - 112];
       stroke(C.line, 1.6); L(b0[0], b0[1], b1[0], b1[1]); L(b0[0], b0[1] + 12, b1[0], b1[1] + 12);
-      for (let i = 0; i < 16; i++) { const k = ((i / 16) + T * 0.4) % 1; stroke(C.faint, 1); L(lerp(b0[0], b1[0], k), lerp(b0[1], b1[1], k), lerp(b0[0], b1[0], k), lerp(b0[1], b1[1], k) + 12); }
+      for (let i = 0; i < 16; i++) { const k = fract(i / 16 + T * 0.4); stroke(C.faint, 1); L(lerp(b0[0], b1[0], k), lerp(b0[1], b1[1], k), lerp(b0[0], b1[0], k), lerp(b0[1], b1[1], k) + 12); }
       box(X + 600, GROUND, 10, 260, 40, 50, C.line, 1.2);
       if (lt < 0.86) { stroke(C.red, 1.4, 10); ctx.strokeRect(X + 895, GROUND - 146, 64, 50); } // cargo door, shut once loaded
       // crate path: dolly → belt → door
@@ -1073,6 +1074,7 @@
   new IntersectionObserver(e => { visible = e[0].isIntersecting; }).observe(canvas);
 
   function frame(now) {
+    requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (playing && visible) { clock += dt; wall += dt; }
     if (clock >= TOTAL) clock = 0;
@@ -1090,7 +1092,6 @@
         if (a > 0) scanCone(ex, ey, focus[0], focus[1], a, s.scanLabel, wall);
       });
     }
-    requestAnimationFrame(frame);
   }
   resize();
   requestAnimationFrame(frame);
