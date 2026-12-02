@@ -1,0 +1,887 @@
+/* ==========================================================================
+   KAWAI: "From our inbox to your site" journey
+   A wireframe, single-take sequence: client email in Abuja → wires → factory
+   (Istanbul) → pallet → warehouse → truck → port → ocean → Apapa, Lagos →
+   truck → MMIA → plane → Abuja → van → client. Then a VHS-style rewind.
+   Pure Canvas 2D, no dependencies.
+   ========================================================================== */
+(() => {
+  const canvas = document.getElementById('journey');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const scanCv = document.getElementById('scan'), sctx = scanCv ? scanCv.getContext('2d') : null;
+
+  // ---- palette ----------------------------------------------------------
+  const C = {
+    bg: '#04070f',
+    line: 'rgba(170,190,255,0.85)',
+    dim: 'rgba(120,145,220,0.35)',
+    faint: 'rgba(110,135,210,0.14)',
+    red: '#ff3b3b',
+    redGlow: 'rgba(255,59,59,0.55)',
+    white: '#e9eeff',
+    fill: 'rgba(4,7,15,0.88)',
+    water: 'rgba(90,140,255,0.5)',
+  };
+  const MONO = '500 15px "JetBrains Mono", ui-monospace, monospace';
+
+  // ---- world ------------------------------------------------------------
+  const VW = 1600, VH = 900, GROUND = 640, SW = 1600, TR = 0.75;
+  let dpr = 1, cw = 0, ch = 0, scale = 1, oyNow = 0, chipsBottom = 0, chipsRight = 0, TS = 0;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cw = canvas.clientWidth; ch = canvas.clientHeight;
+    measureCopy(); measureEye();
+    canvas.width = cw * dpr; canvas.height = ch * dpr;
+    if (scanCv) { scanCv.width = cw * dpr; scanCv.height = ch * dpr; }
+    scale = Math.min(cw / VW * 1.22, ch / VH);
+    if (cw < 700) scale = Math.min(cw / VW * 1.9, ch / VH);
+  }
+  window.addEventListener('resize', resize);
+
+  // ---- helpers ----------------------------------------------------------
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const ease = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const seg = (t, a, b) => clamp((t - a) / (b - a));           // remap
+  const P = (x, y, z = 0) => [x + z * 0.55, y - z * 0.36];      // oblique 3D
+
+  function stroke(col = C.line, lw = 1.4, glow = 0) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw;
+    ctx.shadowColor = col; ctx.shadowBlur = glow;
+  }
+  function poly(pts, close = false) {
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    if (close) ctx.closePath();
+  }
+  function L(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+
+  // Wireframe cuboid. (x, y) = front-bottom-left, grows up (-y) and back (+z).
+  let focus = null, heroLayout = { narrow: false };
+  function markFocus(x, y) { const m = ctx.getTransform(); focus = [(m.a * x + m.c * y + m.e) / dpr, (m.b * x + m.d * y + m.f) / dpr]; }
+  function box(x, y, z, w, h, d, col = C.line, lw = 1.3, opts = {}) {
+    if (col === C.red) { const c = P(x + w / 2, y - h / 2, z + d / 2); markFocus(c[0], c[1]); }
+    const f = [P(x, y, z), P(x + w, y, z), P(x + w, y - h, z), P(x, y - h, z)];
+    const b = [P(x, y, z + d), P(x + w, y, z + d), P(x + w, y - h, z + d), P(x, y - h, z + d)];
+    const glow = opts.glow || 0;
+    if (opts.fill !== false) {
+      ctx.shadowBlur = 0; ctx.fillStyle = opts.fill || C.fill;
+      poly([f[0], f[1], b[1], b[2], b[3], f[3]], true); ctx.fill();
+    }
+    stroke(col, lw, glow);
+    poly(f, true); ctx.stroke();
+    poly([f[3], b[3], b[2], f[2]]); ctx.stroke();
+    poly([f[2], b[2], b[1], f[1]]); ctx.stroke();
+    if (opts.hidden) { stroke(C.faint, 1); poly([b[3], b[0], b[1]]); ctx.stroke(); L(f[0][0], f[0][1], b[0][0], b[0][1]); }
+    if (opts.label) {
+      ctx.shadowBlur = 0; ctx.fillStyle = col; ctx.font = opts.font || '600 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center'; ctx.fillText(opts.label, x + w / 2 + z * 0.55, y - h / 2 + 4 - z * 0.36);
+    }
+  }
+  // the hero widget/crate — always red
+  function crate(x, y, z = 30, s = 34, a = 1) {
+    ctx.globalAlpha = a;
+    box(x, y, z, s, s, s, C.red, 1.8, { glow: 14, fill: 'rgba(40,6,8,0.9)' });
+    stroke(C.red, 1); const p1 = P(x + 4, y - 4, z), p2 = P(x + s - 4, y - s + 4, z);
+    L(p1[0], p1[1], p2[0], p2[1]); L(p1[0], p2[1], p2[0], p1[1]);
+    ctx.globalAlpha = 1;
+  }
+  function text(str, x, y, col = C.dim, font = MONO, align = 'left') {
+    ctx.shadowBlur = 0; ctx.fillStyle = col; ctx.font = font; ctx.textAlign = align; ctx.fillText(str, x, y);
+  }
+  function tag(str, x, y, col = C.line) { // callout with leader line
+    stroke(col, 1); L(x, y, x + 22, y - 22); L(x + 22, y - 22, x + 30 + str.length * 8.4, y - 22);
+    text(str, x + 26, y - 28, col, '500 13px "JetBrains Mono", monospace');
+  }
+  function wheel(x, y, r, rot, col = C.line) {
+    stroke(col, 1.3); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+    for (let i = 0; i < 3; i++) { const a = rot + i * 2.094; L(x, y, x + Math.cos(a) * r * .8, y + Math.sin(a) * r * .8); }
+  }
+
+  // ---- vehicles -----------------------------------------------------------
+  function truck(x, y, t, cargo = 'container', doorsOpen = 0) {
+    const rot = x / 18;
+    // trailer / container
+    if (cargo === 'container') {
+      box(x, y - 26, 20, 300, 110, 60, C.line, 1.3);
+      for (let i = 1; i < 14; i++) { const p = P(x + i * 21.4, y - 26, 20), q = P(x + i * 21.4, y - 136, 20); stroke(C.faint, 1); L(p[0], p[1], q[0], q[1]); }
+      text('KWIU 418207 · 40HC', x + 18, y - 70, C.dim, '500 12px "JetBrains Mono", monospace');
+      if (doorsOpen > 0) { const p = P(x, y - 26, 20), q = P(x, y - 136, 20); stroke(C.red, 1.4, 8); L(p[0] - 30 * doorsOpen, p[1] + 6, q[0] - 30 * doorsOpen, q[1] + 6); }
+    }
+    stroke(C.dim, 1); L(x - 6, y - 26, x + 330, y - 26);
+    // cab
+    const cx = x + 310;
+    box(cx, y - 18, 20, 80, 92, 60, C.line, 1.4);
+    stroke(C.line, 1.2); poly([P(cx + 40, y - 70, 20), P(cx + 76, y - 70, 20), P(cx + 76, y - 100, 20), P(cx + 48, y - 100, 20)], true); ctx.stroke();
+    [x + 30, x + 70, x + 230, x + 268, cx + 56].forEach(wx => { const p = P(wx, y - 14, 20); wheel(p[0], p[1], 15, rot); });
+  }
+  function van(x, y, t) {
+    { const c = P(x + 100, y - 50, 40); markFocus(c[0], c[1]); }
+    const rot = x / 12;
+    box(x, y - 16, 16, 150, 76, 48, C.line, 1.4);
+    box(x + 150, y - 16, 16, 46, 52, 48, C.line, 1.4);
+    stroke(C.line, 1); poly([P(x + 160, y - 44, 16), P(x + 190, y - 44, 16), P(x + 196, y - 62, 16), P(x + 166, y - 62, 16)], true); ctx.stroke();
+    text('KAWAI · LAST MILE', x + 14, y - 46, C.red, '600 11px "JetBrains Mono", monospace');
+    [x + 34, x + 168].forEach(wx => { const p = P(wx, y - 12, 16); wheel(p[0], p[1], 13, rot); });
+  }
+  function ship(x, y, t, containers = true, ours = true) {
+    stroke(C.line, 1.5);
+    const hull = [P(x, y - 60, 0), P(x + 640, y - 60, 0), P(x + 600, y + 10, 0), P(x + 40, y + 10, 0)];
+    ctx.fillStyle = C.fill; poly(hull, true); ctx.fill(); ctx.stroke();
+    const hb = [P(x + 640, y - 60, 70), P(x, y - 60, 70)];
+    poly([hull[0], hb[1], hb[0], hull[1]]); ctx.stroke();
+    text('MV KAWAI STAR · IMO 9412207', x + 120, y - 22, C.dim, '500 12px "JetBrains Mono", monospace');
+    // bridge
+    box(x + 30, y - 60, 10, 70, 110, 50, C.line, 1.3);
+    for (let i = 0; i < 3; i++) { stroke(C.dim, 1); const p = P(x + 38 + i * 20, y - 140, 10); ctx.strokeRect(p[0], p[1], 12, 10); }
+    if (containers) {
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) {
+        if (ours && r === 2 && c === 4) continue;
+        box(x + 130 + c * 52, y - 60 - r * 34, 10, 50, 34, 50, r === 2 ? C.line : C.dim, 1, {});
+      }
+    }
+  }
+  function plane(x, y, t, ang = 0, scaleP = 1) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(scaleP, scaleP);
+    stroke(C.line, 1.5);
+    // fuselage
+    ctx.fillStyle = C.fill; ctx.beginPath();
+    ctx.moveTo(-260, -20); ctx.lineTo(200, -20); ctx.quadraticCurveTo(270, -16, 280, 4);
+    ctx.quadraticCurveTo(270, 24, 200, 26); ctx.lineTo(-230, 26); ctx.lineTo(-280, -6); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // tail
+    poly([[-230, -20], [-280, -95], [-250, -95], [-170, -20]]); ctx.stroke();
+    // wing (oblique)
+    poly([[-40, 10], [40, 10], [-60, 90], [-110, 90]], true); ctx.fill(); ctx.stroke();
+    poly([[-30, -14], [20, -14], [-40, -60], [-70, -60]]); stroke(C.dim, 1.2); ctx.stroke();
+    // engine
+    stroke(C.line, 1.2); ctx.strokeRect(-40, 40, 50, 18);
+    // windows
+    for (let i = 0; i < 16; i++) { stroke(C.dim, 1); ctx.strokeRect(-180 + i * 22, -8, 8, 9); }
+    text('KAWAI · CARGO', -150, 18, C.red, '600 11px "JetBrains Mono", monospace');
+    ctx.restore();
+  }
+  function forklift(x, y, lift, withPallet) {
+    box(x, y - 14, 20, 90, 50, 46, C.line, 1.3);
+    stroke(C.line, 1.3); poly([P(x + 20, y - 64, 20), P(x + 20, y - 130, 20), P(x + 80, y - 130, 20), P(x + 80, y - 64, 20)]); ctx.stroke();
+    const mx = x + 100; stroke(C.line, 1.6); const a = P(mx, y, 30), b = P(mx, y - 170, 30); L(a[0], a[1], b[0], b[1]);
+    const fy = y - 6 - lift; stroke(C.line, 1.4); const f1 = P(mx, fy, 30), f2 = P(mx + 70, fy, 30); L(f1[0], f1[1], f2[0], f2[1]);
+    [x + 18, x + 72].forEach(wx => { const p = P(wx, y - 10, 20); wheel(p[0], p[1], 12, x / 10); });
+    if (withPallet) pallet(mx + 4, fy, 14, true, 1);
+  }
+  function pallet(x, y, z, wrapped = false, n = 1, ours = true) {
+    box(x, y, z, 80, 10, 60, C.dim, 1);
+    const s = 34;
+    for (let i = 0; i < 8 * n; i++) {
+      const cx = i % 2, cz = Math.floor(i / 2) % 2, cy = Math.floor(i / 4);
+      if (ours) crate(x + 4 + cx * 38, y - 10 - cy * s, z + 2 + cz * 26, s);
+    }
+    if (wrapped) {
+      stroke('rgba(255,140,140,0.5)', 1);
+      for (let k = 0; k < 6; k++) { const yy = y - 12 - k * 11; const a = P(x, yy, z), b = P(x + 80, yy - 8, z); L(a[0], a[1], b[0], b[1]); }
+    }
+  }
+
+  // ---- backgrounds ------------------------------------------------------
+  function ground(X, col = C.dim) {
+    stroke(col, 1); L(X - 200, GROUND, X + SW + 200, GROUND);
+    stroke(C.faint, 1);
+    for (let i = 0; i < 5; i++) { const y = GROUND + 14 + i * i * 9; L(X - 200, y, X + SW + 200, y); }
+  }
+  function skylineIstanbul(X) {
+    stroke(C.faint, 1.2);
+    const base = GROUND - 2;
+    // domes + minarets
+    [[300, 90], [700, 120], [1150, 80]].forEach(([dx, r]) => {
+      ctx.beginPath(); ctx.arc(X + dx, base - 40, r, Math.PI, 0); ctx.stroke();
+      L(X + dx - r, base - 40, X + dx - r, base); L(X + dx + r, base - 40, X + dx + r, base);
+      [-r - 40, r + 40].forEach(o => { L(X + dx + o, base, X + dx + o, base - r * 2.2); poly([[X + dx + o - 5, base - r * 2.2], [X + dx + o, base - r * 2.2 - 24], [X + dx + o + 5, base - r * 2.2]]); ctx.stroke(); });
+    });
+  }
+  function skylineLagos(X) {
+    stroke(C.faint, 1.2);
+    const b = GROUND - 2;
+    [[120, 60, 160], [200, 50, 240], [270, 70, 190], [380, 40, 300], [440, 80, 220], [560, 50, 270], [640, 60, 180], [1000, 70, 210], [1090, 45, 320], [1160, 60, 250], [1260, 80, 200]]
+      .forEach(([x, w, h]) => { ctx.strokeRect(X + x, b - h, w, h); for (let k = 20; k < h; k += 26) L(X + x + 6, b - h + k, X + x + w - 6, b - h + k); });
+  }
+  function abuja(X) {
+    stroke(C.faint, 1.4);
+    // Aso Rock silhouette
+    ctx.beginPath(); ctx.moveTo(X - 100, GROUND); ctx.bezierCurveTo(X + 80, GROUND - 330, X + 520, GROUND - 360, X + 700, GROUND); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X + 300, GROUND - 170); ctx.bezierCurveTo(X + 360, GROUND - 230, X + 440, GROUND - 210, X + 480, GROUND - 160); ctx.stroke();
+    text('ASO ROCK', X + 260, GROUND - 300, C.faint, '500 12px "JetBrains Mono", monospace');
+  }
+  function crane(x, y, spreaderX, spreaderY, holding, col = C.line) {
+    stroke(col, 1.4);
+    // legs
+    [[x, 0], [x + 140, 0]].forEach(([lx]) => { const a = P(lx, y, 0), b = P(lx, y - 330, 0), c = P(lx, y, 60), d = P(lx, y - 330, 60); L(a[0], a[1], b[0], b[1]); L(c[0], c[1], d[0], d[1]); });
+    // boom
+    const b1 = P(x - 260, y - 330, 30), b2 = P(x + 520, y - 330, 30); stroke(col, 1.6); L(b1[0], b1[1], b2[0], b2[1]);
+    const b3 = P(x - 260, y - 350, 30), b4 = P(x + 520, y - 350, 30); stroke(C.dim, 1); L(b3[0], b3[1], b4[0], b4[1]);
+    for (let i = 0; i < 26; i++) { const a = P(x - 260 + i * 30, y - 330, 30), b = P(x - 245 + i * 30, y - 350, 30); L(a[0], a[1], b[0], b[1]); }
+    const ap = P(x + 70, y - 330, 30), at = P(x + 70, y - 440, 30); stroke(col, 1.3); L(ap[0], ap[1], at[0], at[1]);
+    L(at[0], at[1], b1[0], b1[1]); L(at[0], at[1], b2[0], b2[1]);
+    // trolley + cable
+    const tp = P(spreaderX + 150, y - 330, 30), sp = P(spreaderX + 150, spreaderY, 30);
+    stroke(C.red, 1, 6); L(tp[0] - 10, tp[1], sp[0] - 10, sp[1]); L(tp[0] + 10, tp[1], sp[0] + 10, sp[1]);
+    stroke(col, 1.4); L(sp[0] - 150, sp[1], sp[0] + 150, sp[1]);
+    if (holding) box(spreaderX, spreaderY + 110, 10, 300, 110, 60, C.red, 1.6, { glow: 12, label: 'KWIU 418207', font: '600 12px "JetBrains Mono", monospace' });
+  }
+  function waves(X, y, t, amp = 7) {
+    for (let r = 0; r < 4; r++) {
+      stroke(r === 0 ? C.water : C.faint, 1);
+      ctx.beginPath();
+      for (let x = X - 200; x <= X + SW + 200; x += 16) {
+        const yy = y + r * 26 + Math.sin(x * 0.012 + t * 2.2 + r) * amp * (1 - r * 0.2);
+        x === X - 200 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+  }
+
+  // ---- inset map ---------------------------------------------------------
+  function routeMap(X, k, pts, labels, title) {
+    const w = 360, h = 196, mx = X + SW / 2 + ((chipsRight || cw - 40) - cw / 2) / scale - w, my = Math.max(150, (chipsBottom + 16 - oyNow) / scale); // tucked under the Lucem/LionO boxes
+    stroke(C.dim, 1); ctx.fillStyle = 'rgba(8,14,30,0.8)'; ctx.fillRect(mx, my, w, h); ctx.strokeRect(mx, my, w, h);
+    text(title, mx + 14, my + 22, C.line, '600 12px "JetBrains Mono", monospace');
+    // dot grid
+    ctx.fillStyle = C.faint; for (let i = 0; i < 24; i++) for (let j = 0; j < 10; j++) ctx.fillRect(mx + 14 + i * 14, my + 40 + j * 15, 1.5, 1.5);
+    const map = p => [mx + p[0] * w, my + p[1] * h];
+    stroke(C.dim, 1.2); ctx.setLineDash([4, 5]); poly(pts.map(map)); ctx.stroke(); ctx.setLineDash([]);
+    // progress
+    const total = pts.length - 1, f = k * total, i = Math.min(Math.floor(f), total - 1), r = f - i;
+    const done = pts.slice(0, i + 1).concat([[lerp(pts[i][0], pts[i + 1][0], r), lerp(pts[i][1], pts[i + 1][1], r)]]);
+    stroke(C.red, 2, 10); poly(done.map(map)); ctx.stroke();
+    const hp = map(done[done.length - 1]); ctx.fillStyle = C.red; ctx.beginPath(); ctx.arc(hp[0], hp[1], 4, 0, 7); ctx.fill();
+    labels.forEach(([s, p]) => { const q = map(p); ctx.fillStyle = C.white; ctx.fillRect(q[0] - 2, q[1] - 2, 4, 4); text(s, q[0] + 7, q[1] + 4, C.line, '500 11px "JetBrains Mono", monospace'); });
+  }
+
+  // ---- screens (start & end) -------------------------------------------
+  // A workstation: monitor with bezel, neck and foot on a desk, keyboard in front.
+  // Everything sits on the ground line; total height above GROUND is MON_H.
+  const DESK = 96, MON_H = DESK + 44 + 330;
+  function monitor(X, lt, mode) {
+    const w = 580, h = 330, mx = X + 590, sb = GROUND - DESK - 44, my = sb - h; // screen bottom/top
+    const cxm = mx + w / 2;
+    // desk (front edge in front of the screen), foot and neck behind the screen
+    box(cxm - 420, GROUND - DESK, -80, 840, 10, 190, C.line, 1.3, { fill: 'rgba(6,10,22,0.9)' });
+    stroke(C.dim, 1.2);
+    [[cxm - 405, -72], [cxm + 395, -72], [cxm - 405, 100], [cxm + 395, 100]].forEach(([x, z]) => { const a = P(x, GROUND - DESK, z), b = P(x, GROUND, z); L(a[0], a[1], b[0], b[1]); });
+    box(cxm - 80, GROUND - DESK - 10, 14, 160, 6, 52, C.line, 1.2, { fill: 'rgba(6,10,22,0.95)' });
+    box(cxm - 16, GROUND - DESK - 16, 24, 32, 44, 10, C.line, 1.2, { fill: 'rgba(6,10,22,0.95)' });
+    // bezel (thin box) and the lit screen inside it
+    box(mx, sb, 0, w, h, 16, C.line, 1.6, { fill: 'rgba(10,14,28,0.98)' });
+    const sx = mx + 12, sy = my + 12, sw = w - 24, sh = h - 30;
+    const sg = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+    sg.addColorStop(0, 'rgba(40,60,140,0.30)'); sg.addColorStop(1, 'rgba(10,16,40,0.55)');
+    ctx.fillStyle = sg; ctx.fillRect(sx, sy, sw, sh);
+    ctx.strokeStyle = 'rgba(150,175,255,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(sx, sy, sw, sh);
+    ctx.fillStyle = 'rgba(150,175,255,0.5)'; ctx.beginPath(); ctx.arc(cxm, sb - 9, 2.2, 0, 7); ctx.fill(); // power LED / logo dot
+    ctx.fillStyle = 'rgba(160,190,255,0.06)'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sw * 0.45, sy); ctx.lineTo(sx + sw * 0.2, sy + sh); ctx.lineTo(sx, sy + sh); ctx.fill(); // glass sheen
+    // keyboard + mouse in front
+    box(cxm - 170, GROUND - DESK - 10, -66, 300, 6, 40, C.dim, 1, { fill: 'rgba(6,10,22,0.95)' });
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 14; k++) { const q = P(cxm - 160 + k * 20, GROUND - DESK - 13, -60 + r * 11); ctx.fillStyle = 'rgba(150,170,240,0.35)'; ctx.fillRect(q[0], q[1], 12, 2); }
+    box(cxm + 175, GROUND - DESK - 10, -60, 26, 8, 36, C.dim, 1, { fill: 'rgba(6,10,22,0.95)' });
+    // window chrome
+    const ix = sx + 14, iy = sy + 10;
+    stroke(C.dim, 1); L(ix, iy + 22, sx + sw - 14, iy + 22);
+    ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(ix + 7 + i * 16, iy + 10, 4.5, 0, 7); ctx.fill(); });
+    text('Inbox · Projects · Abuja', ix + 62, iy + 14, C.dim, '500 11px "JetBrains Mono", monospace');
+    const lines = mode === 'in'
+      ? ['From:    Head of Projects, Abuja site', 'To:      projects@kawaitechnologies.com', 'Subject: Client RFQ: 40 × inverter control units', '', 'Hello Kawai,', 'We need 40 units to our spec, delivered', 'to site in Abuja. Spec sheet attached.', 'Can you own it end to end?']
+      : ['From:    Head of Projects, Abuja site', 'To:      projects@kawaitechnologies.com', 'Subject: RE: Client RFQ: 40 × inverter control units', '', 'Received in full, on spec, on site.', 'POD signed 14:32 WAT.', '', 'Thank you, Kawai.'];
+    const chars = Math.floor(seg(lt, 0.05, mode === 'in' ? 0.62 : 0.5) * lines.join('').length);
+    let used = 0;
+    lines.forEach((ln, i) => {
+      const n = clamp(chars - used, 0, ln.length); used += ln.length;
+      const col = i < 3 ? C.dim : C.white;
+      text(ln.slice(0, n), ix, iy + 50 + i * 25, i === 2 ? C.white : col, '500 14.5px "JetBrains Mono", monospace');
+      if (n > 0 && n < ln.length) { ctx.fillStyle = C.red; ctx.fillRect(ix + 2 + n * 8.75, iy + 38 + i * 25, 8, 15); }
+    });
+    const qy = iy + 50 + 8 * 25 - 4;
+    if (mode === 'in') {
+      const k = seg(lt, 0.66, 0.76);
+      if (k > 0) {
+        ctx.globalAlpha = k; stroke(C.red, 1.4, 12); ctx.strokeRect(ix, qy, 300, 28);
+        text('▸ QUOTE Q-3107-26 ISSUED · 2h 10m', ix + 10, qy + 19, C.red, '600 12.5px "JetBrains Mono", monospace');
+        ctx.globalAlpha = 1;
+      }
+      // the quote becomes a pulse that drops off the desk into the cable
+      const e = seg(lt, 0.78, 1);
+      stroke(C.line, 1); const cy = GROUND + 2, dx = cxm + 420;
+      L(mx + w, sb - 40, dx + 30, sb - 40); L(dx + 30, sb - 40, dx + 30, cy); L(dx + 30, cy, X + SW + 200, cy);
+      if (e > 0) glowDot(...alongPath([[mx + w, sb - 40], [dx + 30, sb - 40], [dx + 30, cy], [X + SW + 200, cy]], e), 7);
+    } else {
+      const k = seg(lt, 0.55, 0.7);
+      if (k > 0) {
+        ctx.globalAlpha = k; stroke('#3ddc84', 1.4, 12); ctx.strokeRect(ix, qy, 300, 28);
+        text('✓ DELIVERED · STATUS D · CLOSED', ix + 10, qy + 19, '#3ddc84', '600 12.5px "JetBrains Mono", monospace');
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+  function alongPath(path, k) {
+    let tot = 0; const ls = [];
+    for (let i = 1; i < path.length; i++) { const l = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); ls.push(l); tot += l; }
+    let d = k * tot;
+    for (let i = 0; i < ls.length; i++) { if (d <= ls[i]) { const r = d / ls[i]; return [lerp(path[i][0], path[i + 1][0], r), lerp(path[i][1], path[i + 1][1], r)]; } d -= ls[i]; }
+    return path[path.length - 1];
+  }
+  function glowDot(x, y, r = 6, col = C.red) {
+    if (col === C.red) markFocus(x, y);
+    ctx.shadowColor = col; ctx.shadowBlur = 24; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  }
+
+  // Opening email: on wide screens sit beside the headline (scaled to fit);
+  // on narrow screens show the headline first, then bring the email in.
+  let copyR = { right: 0, on: false };
+  function measureCopy() {
+    const hc = document.querySelector('.hero-copy');
+    if (!hc || getComputedStyle(hc).display === 'none') { copyR = { right: 0, on: false }; return; }
+    const cb = canvas.getBoundingClientRect(); let r = 0;
+    hc.querySelectorAll('.eyebrow, h1, .lede').forEach(el => {
+      if (getComputedStyle(el).display === 'none') return;
+      const rg = document.createRange(); rg.selectNodeContents(el); r = Math.max(r, rg.getBoundingClientRect().right - cb.left);
+    });
+    copyR = { right: r, on: true };
+  }
+  // Scale a workstation (anchored on the ground under its centre) so it fits
+  // between `left` and the right edge, and below the nav/chips.
+  function fitMonitor(X, lt, mode, left) {
+    const rest = X + SW / 2, right = cw - 40;
+    const gy = oyNow + GROUND * scale;                       // ground line, screen px
+    const topLim = Math.max(110, chipsBottom + 18);
+    const kh = (gy - topLim) / (MON_H * scale + 12 * scale);
+    const kw = (right - left) / scale / 860;
+    const k = clamp(Math.min(kh, kw, 1), 0.4, 1);
+    const cxs = (left + right) / 2;                           // centre, screen px
+    const wcx = rest + (cxs - cw / 2) / scale;
+    ctx.translate(wcx, GROUND); ctx.scale(k, k); ctx.translate(-(X + 880), -GROUND);
+    monitor(X, lt, mode);
+    return k;
+  }
+  function introScene(X, lt) {
+    const left = copyR.on ? copyR.right + 30 : 40;
+    const kw = (cw - 40 - left) / scale / 860;
+    heroLayout.narrow = copyR.on && kw < 0.75;
+    ctx.save();
+    if (copyR.on && !heroLayout.narrow) fitMonitor(X, lt, 'in', left);
+    else if (copyR.on) { ctx.globalAlpha = 0.12 + 0.88 * seg(lt, 0.3, 0.42); fitMonitor(X, seg(lt, 0.38, 1), 'in', 40); }
+    else fitMonitor(X, lt, 'in', 40);
+    ctx.restore();
+  }
+
+  // ======================================================================
+  //  SCENES
+  // ======================================================================
+  const S = [];
+  const scene = (o) => S.push(o);
+
+  scene({ id: 'rfq', dur: 4.5, num: '01', title: 'Client RFQ email', place: 'Client site · Abuja', status: 0, doc: 'Client RFQ received 09:14 WAT',
+    draw(lt, X) { ground(X); introScene(X, lt); } });
+
+  scene({ id: 'wires', dur: 3, num: '02', title: 'Through the wires', place: 'Lagos → London → Istanbul', status: 0, doc: 'PO-2026-0418 → supplier, TR',
+    draw(lt, X, T) {
+      const istY = Math.max(360, (chipsBottom - oyNow) / scale + 80); // keep the supplier node clear of the Lucem/LionO boxes
+      const nodes = [[X - 40, GROUND + 2], [X + 300, 460], [X + 700, 300], [X + 1000, 440], [X + 1350, istY], [X + SW + 200, GROUND - 120]];
+      const names = ['', 'LOS · VI HQ', 'LDN-IX', 'SUBSEA · MED', 'IST · SUPPLIER', ''];
+      // a bundle of fibres
+      for (let f = -3; f <= 3; f++) {
+        stroke(f === 0 ? C.line : C.faint, f === 0 ? 1.4 : 1);
+        ctx.beginPath();
+        nodes.forEach((n, i) => { const y = n[1] + f * 9; if (i === 0) ctx.moveTo(n[0], y); else { const p = nodes[i - 1]; ctx.bezierCurveTo((p[0] + n[0]) / 2, p[1] + f * 9, (p[0] + n[0]) / 2, y, n[0], y); } });
+        ctx.stroke();
+      }
+      nodes.forEach((n, i) => { if (!names[i]) return; box(n[0] - 16, n[1] + 16, 0, 32, 32, 20, C.line, 1.2); text(names[i], n[0] - 20, n[1] + 50, C.line, '500 12px "JetBrains Mono", monospace'); });
+      // packets
+      const path = nodes.map(n => [n[0], n[1]]);
+      for (let k = 0; k < 14; k++) { const p = alongPath(path, (T * 0.23 + k / 14) % 1); ctx.fillStyle = C.dim; ctx.fillRect(p[0] - 2, p[1] - 2, 4, 4); }
+      const p = alongPath(path, easeOut(seg(lt, 0, 0.82))); glowDot(p[0], p[1], 8);
+      // documents ticker
+      const docs = ['RFQ → Q-3107-26 (accepted)', 'PO-2026-0418 → Istanbul supplier', 'Proforma + spec sheet + CoC request', 'Production slot confirmed · wk 06'];
+      docs.forEach((d, i) => { const a = seg(lt, 0.1 + i * 0.15, 0.2 + i * 0.15); if (a > 0) { ctx.globalAlpha = a; text('› ' + d, X + 240, 170 + TS + i * 30, i % 2 ? C.dim : C.white, '500 15px "JetBrains Mono", monospace'); ctx.globalAlpha = 1; } });
+    } });
+
+  scene({ id: 'make', dur: 3.5, scan: [0.3, 0.76], scanLabel: 'LUCEM · FAT verified vs spec', num: '03', title: 'Production', place: 'Manufacturer · Istanbul, TR', status: 1, doc: 'Factory acceptance test passed',
+    draw(lt, X, T) {
+      ground(X);
+      // factory shell, sawtooth roof
+      stroke(C.faint, 1.2); const fx = X + 120, fw = 1360, fy = GROUND - 380;
+      L(fx, GROUND, fx, fy); L(fx + fw, GROUND, fx + fw, fy);
+      ctx.beginPath(); ctx.moveTo(fx, fy); for (let i = 0; i < 8; i++) { ctx.lineTo(fx + i * 170 + 130, fy - 70); ctx.lineTo(fx + i * 170 + 130, fy); ctx.lineTo(fx + (i + 1) * 170, fy); } ctx.stroke();
+      text('LINE 2 · CONTROL ELECTRONICS', fx + 20, fy + 30, C.dim, '500 13px "JetBrains Mono", monospace');
+      // conveyor
+      const cy = GROUND - 90;
+      box(X + 80, cy, 10, 1460, 14, 70, C.line, 1.2);
+      for (let i = 0; i < 70; i++) { const xx = X + 80 + ((i * 22 + T * 60) % 1460); const a = P(xx, cy - 14, 10), b = P(xx, cy - 14, 80); stroke(C.faint, 1); L(a[0], a[1], b[0], b[1]); }
+      for (let i = 0; i < 9; i++) { const a = P(X + 120 + i * 170, cy, 40); stroke(C.dim, 1); L(a[0], a[1], a[0], a[1] + 76); }
+      // robot arms
+      [[X + 480, 0], [X + 900, 1.3]].forEach(([rx, ph]) => {
+        const base = P(rx, cy - 14, 0); box(rx - 30, GROUND, 0, 60, 30, 40, C.line, 1.2);
+        const a1 = -1.9 + Math.sin(T * 2.4 + ph) * 0.35, a2 = 1.2 + Math.sin(T * 2.4 + ph + 1) * 0.5;
+        const j1 = [base[0], GROUND - 30], j2 = [j1[0] + Math.cos(a1) * 170, j1[1] + Math.sin(a1) * 170], j3 = [j2[0] + Math.cos(a1 + a2) * 130, j2[1] + Math.sin(a1 + a2) * 130];
+        stroke(C.line, 2.2); poly([j1, j2, j3]); ctx.stroke();
+        [j1, j2].forEach(j => { ctx.beginPath(); ctx.arc(j[0], j[1], 8, 0, 7); ctx.stroke(); });
+        stroke(C.red, 1.4, 10); L(j3[0] - 8, j3[1], j3[0] + 8, j3[1]); glowDot(j3[0], j3[1] + 6, 2.5);
+      });
+      // units on belt — ours is red, built progressively
+      for (let i = 0; i < 12; i++) {
+        const xx = X + 40 + ((i * 140 + T * 60) % 1500);
+        box(xx, cy - 14, 26, 34, 34, 34, C.dim, 1);
+      }
+      const ox = lerp(X + 260, X + 1380, seg(lt, 0.05, 0.98));
+      const built = seg(lt, 0.0, 0.55);
+      if (built < 1) {
+        ctx.globalAlpha = 0.4 + built * 0.6; box(ox, cy - 14, 26, 34, 34 * Math.max(.15, built), 34, C.red, 1.6, { glow: 10 }); ctx.globalAlpha = 1;
+      } else crate(ox, cy - 14, 26);
+      if (lt > 0.55) tag('UNIT 01/40 · FAT ✓ · S/N KW-IC-26-0001', P(ox + 34, cy - 48, 26)[0], P(ox + 34, cy - 48, 26)[1] - 4, C.red);
+    } });
+
+  scene({ id: 'pallet', dur: 2.5, scan: [0.3, 0.68], scanLabel: 'LUCEM · packing list matched', num: '04', title: 'Palletised', place: 'Dispatch bay · Istanbul', status: 1, doc: 'Packing list · 40 units · 312 kg',
+    draw(lt, X) {
+      ground(X);
+      const px = X + 720, py = GROUND;
+      box(px - 40, py, 0, 160, 10, 110, C.line, 1.2);
+      const n = Math.floor(seg(lt, 0.05, 0.6) * 8.999);
+      for (let i = 0; i < 8; i++) {
+        const cx = i % 2, cz = Math.floor(i / 2) % 2, cy = Math.floor(i / 4);
+        const tx = px - 30 + cx * 70, tz = 6 + cz * 50, ty = py - 10 - cy * 64;
+        if (i < n) box(tx, ty, tz, 66, 64, 48, C.red, 1.5, { glow: 8, fill: 'rgba(40,6,8,0.9)' });
+        else if (i === n) { const k = (seg(lt, 0.05, 0.6) * 8.999) % 1; box(tx, ty - (1 - easeOut(k)) * 260, tz, 66, 64, 48, C.red, 1.5, { glow: 8, fill: 'rgba(40,6,8,0.9)' }); }
+      }
+      const w = seg(lt, 0.62, 0.9);
+      if (w > 0) {
+        stroke('rgba(255,170,170,0.55)', 1);
+        const rows = Math.floor(w * 14);
+        for (let k = 0; k < rows; k++) { const yy = py - 14 - k * 9; const a = P(px - 30, yy, 6), b = P(px + 110, yy - 10, 6); L(a[0], a[1], b[0], b[1]); const c = P(px + 110, yy - 10, 106); L(b[0], b[1], c[0], c[1]); }
+      }
+      if (lt > 0.85) {
+        tag('SSCC 0 8691234 000418 7', P(px + 120, py - 128, 60)[0], P(px + 120, py - 128, 60)[1], C.red);
+        text('HS 8504.40 · Gross 312 kg · 1.1 CBM', px - 40, py + 50, C.line, '500 14px "JetBrains Mono", monospace');
+      }
+      // spec column
+      ['SPEC CHECK', '✓ Rating & IP class', '✓ Certificates of conformity', '✓ Export packing ISPM-15', '✓ Marks: KAWAI / ABUJA'].forEach((s, i) => {
+        const a = seg(lt, 0.15 + i * 0.12, 0.25 + i * 0.12); ctx.globalAlpha = a; text(s, X + 240, 220 + TS + i * 30, i ? C.white : C.dim, '500 15px "JetBrains Mono", monospace'); ctx.globalAlpha = 1;
+      });
+    } });
+
+  scene({ id: 'warehouse', dur: 2.5, num: '05', title: 'Consolidated', place: 'Kawai consolidation hub · Istanbul', status: 1, doc: 'Warehouse receipt WR-IST-2291',
+    draw(lt, X) {
+      ground(X);
+      // racks
+      for (let b = 0; b < 4; b++) for (let l = 0; l < 3; l++) {
+        const rx = X + 240 + b * 300, ry = GROUND - l * 150;
+        stroke(C.dim, 1.1); const a = P(rx, ry, 120), c = P(rx, GROUND - 450, 120); L(a[0], a[1], c[0], c[1]);
+        const sh1 = P(rx, ry - 150, 120), sh2 = P(rx + 300, ry - 150, 120); L(sh1[0], sh1[1], sh2[0], sh2[1]);
+        if ((b + l) % 3 !== 1) box(rx + 40, ry, 125, 90, 80, 60, C.faint, 1);
+        if ((b * 2 + l) % 4 === 0) box(rx + 160, ry, 125, 90, 70, 60, C.faint, 1);
+      }
+      text('BAY C · LANE 04 · WEST AFRICA OUTBOUND', X + 240, GROUND - 480, C.dim, '500 13px "JetBrains Mono", monospace');
+      // forklift path
+      const k = seg(lt, 0.0, 0.9);
+      const fx = lerp(X + 60, X + 1320, ease(k));
+      const lift = Math.sin(seg(lt, 0.3, 0.7) * Math.PI) * 120;
+      forklift(fx, GROUND, lift, true);
+      // dock door
+      stroke(C.line, 1.4); const d1 = P(X + 1480, GROUND, 0), d2 = P(X + 1480, GROUND - 230, 0); L(d1[0], d1[1], d2[0], d2[1]);
+      text('DOCK 3 → TRUCK', X + 1360, GROUND - 250, C.line, '500 12px "JetBrains Mono", monospace');
+      if (lt > 0.35 && lt < 0.75) tag('Consolidating with 6 other Kawai POs', fx + 170, GROUND - 200, C.line);
+    } });
+
+  scene({ id: 'road-tr', dur: 2.5, num: '06', title: 'On the road', place: 'Istanbul → Ambarlı Port', status: 2, doc: 'Container KWIU 418207 · seal KW-55102',
+    draw(lt, X, T) {
+      ground(X); skylineIstanbul(X);
+      for (let i = 0; i < 30; i++) { const xx = X - 100 + ((i * 70 - T * 0) % 1800); stroke(C.dim, 2); L(xx, GROUND + 30, xx + 30, GROUND + 30); }
+      const load = seg(lt, 0, 0.3);
+      const tx = lerp(X + 380, X + 1700, Math.pow(seg(lt, 0.36, 1), 1.6));
+      truck(tx, GROUND, T, 'container', 1 - seg(lt, 0.25, 0.34));
+      if (load < 1) {
+        const px = lerp(X + 120, tx + 20, ease(load));
+        pallet(px, GROUND - 26 - 6, 24, true, 0.5);
+      }
+      if (lt > 0.32 && lt < 0.7) tag('SEALED · KW-55102 · GPS ON', P(tx + 40, GROUND - 140, 20)[0], P(tx + 40, GROUND - 140, 20)[1], C.red);
+    } });
+
+  scene({ id: 'port-tr', dur: 2.5, scan: [0.3, 0.68], scanLabel: 'LUCEM · B/L checked, client notified', num: '07', title: 'Port of loading', place: 'Ambarlı · Istanbul, TR', status: 3, doc: 'B/L MEDU-IST-055102 issued',
+    draw(lt, X, T) {
+      ground(X);
+      // quay edge + water
+      stroke(C.line, 1.2); L(X + 820, GROUND, X + 820, GROUND + 40); waves(X + 820, GROUND + 40, T, 4);
+      ship(X + 860, GROUND + 30, T, true, true);
+      // truck arrives
+      const tk = seg(lt, 0, 0.25);
+      const tx = lerp(X - 300, X + 140, easeOut(tk));
+      const lift = seg(lt, 0.28, 0.85);
+      truck(tx, GROUND, T, lift > 0 ? 'none' : 'container');
+      // crane motion: down → up → across → down
+      let sx, sy, holding = lift > 0;
+      const yTruck = GROUND - 26 - 110 - 20, yHigh = GROUND - 320, yShip = GROUND + 30 - 60 - 2 * 34 - 110 - 20;
+      if (lift <= 0) { sx = X + 140; sy = yHigh; }
+      else if (lift < .25) { sx = X + 140; sy = lerp(yTruck, yHigh, ease(lift / .25)); }
+      else if (lift < .7) { sx = lerp(X + 140, X + 860 + 130 + 4 * 52 - 125, ease((lift - .25) / .45)); sy = yHigh; }
+      else { sx = X + 860 + 130 + 4 * 52 - 125; sy = lerp(yHigh, yShip, ease((lift - .7) / .3)); }
+      if (lt > 0.85) { holding = false; box(sx, yShip + 110, 10, 300, 110, 60, C.red, 1.6, { glow: 12 }); }
+      crane(X + 300, GROUND, sx, sy - 0, holding);
+      if (lt > 0.88) tag('LOADED · BAY 14 · VOY 2606W', P(sx + 300, yShip, 10)[0], P(sx + 300, yShip, 10)[1], C.red);
+    } });
+
+  scene({ id: 'ocean', dur: 3.5, scan: [0.15, 0.74], scanLabel: 'LUCEM · ETA drift caught, haulier re-booked', num: '08', title: 'At sea', place: 'Mediterranean → Gibraltar → Gulf of Guinea', status: 4, doc: 'LionO live tracking · ETA Apapa D+14',
+    draw(lt, X, T) {
+      // sky: day/night cycles
+      const day = lt * 14;
+      const ang = (day % 1) * Math.PI * 2;
+      const sx = X + 800 + Math.cos(ang - Math.PI / 2) * 620, sy = 420 + Math.sin(ang - Math.PI / 2) * 300;
+      stroke(C.dim, 1); ctx.beginPath(); ctx.arc(sx, sy, 26, 0, 7); ctx.stroke();
+      waves(X, GROUND + 20, T * 1.4, 10);
+      const shx = lerp(X + 120, X + 700, lt) + Math.sin(T * 2) * 4;
+      ctx.save(); ctx.translate(0, Math.sin(T * 1.8) * 5);
+      ship(shx, GROUND + 30, T, true, false);
+      box(shx + 130 + 4 * 52 - 125 + 125, GROUND + 30 - 60 - 2 * 34, 10, 50, 34, 50, C.red, 1.6, { glow: 12 });
+      ctx.restore();
+      text(`DAY ${String(Math.min(14, Math.floor(day) + 1)).padStart(2, '0')} / 14`, X + 240, 190 + TS, C.white, '600 34px "JetBrains Mono", monospace');
+      text('MV KAWAI STAR · 13.6 kn · Reefer-free · Insured CIF', X + 240, 226 + TS, C.dim, '500 14px "JetBrains Mono", monospace');
+      routeMap(X, lt,
+        [[0.62, 0.18], [0.5, 0.3], [0.32, 0.32], [0.1, 0.33], [0.06, 0.5], [0.16, 0.78], [0.42, 0.86]],
+        [['IST', [0.62, 0.18]], ['GIB', [0.1, 0.33]], ['LAGOS', [0.42, 0.86]]], 'ROUTE · IST → APAPA');
+    } });
+
+  scene({ id: 'apapa', dur: 2.5, scan: [0.08, 0.6], scanLabel: 'LUCEM · PAAR matched to invoice', num: '09', title: 'Discharged', place: 'Apapa Port · Lagos', status: 6, doc: 'PAAR issued · duties paid · released',
+    draw(lt, X, T) {
+      ground(X); skylineLagos(X);
+      stroke(C.line, 1.2); L(X + 780, GROUND, X + 780, GROUND + 40); waves(X - 300, GROUND + 40, T, 4);
+      // ship on left (bow to right), truck on right
+      ctx.save(); ctx.beginPath(); ctx.rect(X - 400, 0, 1180, VH); ctx.clip();
+      ship(X + 100, GROUND + 30, T, true, false); ctx.restore();
+      const lift = seg(lt, 0.05, 0.6);
+      const xShip = X + 100 + 130 + 4 * 52 - 125, xTruck = X + 980;
+      const yShip = GROUND + 30 - 60 - 2 * 34 - 110 - 20, yHigh = GROUND - 320, yTruck = GROUND - 26 - 110 - 20;
+      let sx, sy, hold = lift < 1;
+      if (lift < .25) { sx = xShip; sy = lerp(yShip, yHigh, ease(lift / .25)); }
+      else if (lift < .7) { sx = lerp(xShip, xTruck, ease((lift - .25) / .45)); sy = yHigh; }
+      else { sx = xTruck; sy = lerp(yHigh, yTruck, ease((lift - .7) / .3)); }
+      const tx = lerp(xTruck, X + 1800, Math.pow(seg(lt, 0.78, 1), 1.6));
+      truck(lift >= 1 ? tx : xTruck, GROUND, T, lift >= 1 ? 'container' : 'none');
+      crane(X + 600, GROUND, sx, sy, hold);
+      text('LAGOS · NIGERIA', X + 240, 160 + TS, C.white, '600 34px "JetBrains Mono", monospace');
+      // customs stamp
+      const s = seg(lt, 0.6, 0.7);
+      if (s > 0) {
+        ctx.save(); ctx.translate(X + 800, Math.max(250, 210 + TS)); ctx.rotate(-0.12); ctx.scale(2 - s, 2 - s); ctx.globalAlpha = s;
+        stroke(C.red, 3, 18); ctx.strokeRect(-150, -46, 300, 92);
+        text('CUSTOMS CLEARED', 0, -6, C.red, '700 26px "JetBrains Mono", monospace', 'center');
+        text('NCS · PAAR · CRFFN AGENT', 0, 26, C.red, '600 13px "JetBrains Mono", monospace', 'center');
+        ctx.restore(); ctx.globalAlpha = 1;
+      }
+    } });
+
+  scene({ id: 'bridge', dur: 2.2, num: '10', title: 'Across the lagoon', place: 'Apapa → Third Mainland → MMIA', status: 7, doc: 'Escort + tracker · ETA 1h 40m',
+    draw(lt, X, T) {
+      // bridge deck + piers over lagoon
+      const deck = GROUND;
+      stroke(C.line, 1.4); L(X - 200, deck, X + SW + 200, deck); L(X - 200, deck + 16, X + SW + 200, deck + 16);
+      for (let i = 0; i < 14; i++) { const px = X - 100 + i * 140; stroke(C.dim, 1.2); L(px, deck + 16, px, deck + 120); L(px + 20, deck + 16, px + 20, deck + 120); }
+      stroke(C.faint, 1); for (let i = 0; i < 90; i++) { const px = X - 200 + i * 22; L(px, deck - 26, px, deck); } L(X - 200, deck - 26, X + SW + 200, deck - 26);
+      waves(X, deck + 120, T, 5);
+      skylineLagos(X + 200);
+      // danfo bus (yellow is the Lagos signature)
+      const dx = lerp(X + 1500, X - 200, lt);
+      box(dx, deck - 10, 20, 150, 60, 50, '#ffcf3d', 1.3);
+      text('DANFO', dx + 40, deck - 34, '#ffcf3d', '600 11px "JetBrains Mono", monospace');
+      [dx + 30, dx + 120].forEach(wx => { const p = P(wx, deck - 8, 20); wheel(p[0], p[1], 10, -T * 6, '#ffcf3d'); });
+      const tx = lerp(X - 120, X + 1750, ease(lt));
+      truck(tx, deck, T, 'container');
+      text('THIRD MAINLAND BRIDGE · 11.8 km', X + 240, 200 + TS, C.white, '600 28px "JetBrains Mono", monospace');
+    } });
+
+  scene({ id: 'mmia', dur: 2.5, scan: [0.15, 0.68], scanLabel: 'LUCEM · air cut-off confirmed', num: '11', title: 'Airside', place: 'MMIA Cargo Terminal · Ikeja', status: 7, doc: 'MAWB 083-4471 2290 · NAHCO',
+    draw(lt, X, T) {
+      ground(X);
+      // control tower
+      stroke(C.faint, 1.3); L(X + 220, GROUND, X + 240, GROUND - 330); L(X + 300, GROUND, X + 280, GROUND - 330);
+      poly([[X + 200, GROUND - 330], [X + 320, GROUND - 330], [X + 340, GROUND - 390], [X + 180, GROUND - 390]], true); ctx.stroke();
+      text('LOS', X + 238, GROUND - 350, C.dim, '600 13px "JetBrains Mono", monospace');
+      plane(X + 1180, GROUND - 120, T, 0, 1.25);
+      // belt loader up to cargo door
+      const b0 = [X + 620, GROUND - 40], b1 = [X + 900, GROUND - 112];
+      stroke(C.line, 1.6); L(b0[0], b0[1], b1[0], b1[1]); L(b0[0], b0[1] + 12, b1[0], b1[1] + 12);
+      for (let i = 0; i < 16; i++) { const k = ((i / 16) + T * 0.4) % 1; stroke(C.faint, 1); L(lerp(b0[0], b1[0], k), lerp(b0[1], b1[1], k), lerp(b0[0], b1[0], k), lerp(b0[1], b1[1], k) + 12); }
+      box(X + 600, GROUND, 10, 260, 40, 50, C.line, 1.2);
+      stroke(C.red, 1.4, 10); ctx.strokeRect(X + 895, GROUND - 146, 64, 50); // cargo door
+      // crate path: dolly → belt → door
+      const k1 = seg(lt, 0, 0.3), k2 = seg(lt, 0.3, 0.8);
+      let cx, cy;
+      if (k2 <= 0) { cx = lerp(X + 120, b0[0] - 30, ease(k1)); cy = GROUND; box(cx - 30, GROUND, 20, 110, 16, 60, C.dim, 1); }
+      else { cx = lerp(b0[0], b1[0], k2) - 10; cy = lerp(b0[1], b1[1], k2); }
+      if (lt < 0.86) crate(cx, cy - (k2 > 0 ? 0 : 16), 20, 40);
+      if (lt > 0.4 && lt < 0.85) tag('ULD-ready · 312 kg · DG: none', cx + 50, cy - 60, C.red);
+    } });
+
+  scene({ id: 'flight', dur: 2.5, num: '12', title: 'Wheels up', place: 'LOS → ABV · 1h 05m', status: 7, doc: 'Flight KW 418 · Lagos → Abuja',
+    draw(lt, X, T) {
+      // clouds parallax
+      for (let i = 0; i < 9; i++) {
+        const cx = X + ((i * 260 - T * 160 * (1 + (i % 3) * .5)) % 2000 + 2000) % 2000 - 200, cy = 180 + (i * 97) % 380;
+        stroke(C.faint, 1.2); ctx.beginPath(); ctx.arc(cx, cy, 34, Math.PI, 0); ctx.arc(cx + 50, cy - 10, 44, Math.PI, 0); ctx.arc(cx + 104, cy, 30, Math.PI, 0); ctx.lineTo(cx - 34, cy); ctx.stroke();
+      }
+      const climb = seg(lt, 0, 0.35), desc = seg(lt, 0.7, 1);
+      const alt = clamp(GROUND - 120 - (200 + TS), 120, 280); // stay below the nav
+      const px = lerp(X + 200, X + 1400, lt), py = GROUND - 120 - easeOut(climb) * alt + ease(desc) * alt;
+      const ang = -0.22 * Math.sin(climb * Math.PI) + 0.16 * Math.sin(desc * Math.PI);
+      stroke(C.dim, 1); L(X - 200, GROUND, X + SW + 200, GROUND);
+      plane(px, py, T, ang, 0.9);
+      routeMap(X, lt, [[0.18, 0.78], [0.35, 0.55], [0.58, 0.3]], [['LAGOS', [0.18, 0.78]], ['ABUJA', [0.58, 0.3]]], 'NIGERIA · DOMESTIC AIR');
+      text(`FL${String(Math.round(Math.sin(lt * Math.PI) * 280)).padStart(3, '0')}`, X + 240, 190 + TS, C.white, '600 34px "JetBrains Mono", monospace');
+    } });
+
+  scene({ id: 'abv', dur: 2, num: '13', title: 'Touchdown', place: 'Nnamdi Azikiwe Intl · Abuja', status: 7, doc: 'Collected ABV cargo · 11:52 WAT',
+    draw(lt, X, T) {
+      ground(X);
+      plane(X + 360, GROUND - 120, T, 0, 1.25);
+      const b0 = [X + 560, GROUND - 112], b1 = [X + 820, GROUND - 40];
+      stroke(C.line, 1.6); L(b0[0], b0[1], b1[0], b1[1]); L(b0[0], b0[1] + 12, b1[0], b1[1] + 12);
+      const k = seg(lt, 0.05, 0.55), k2 = seg(lt, 0.55, 0.8);
+      const vx = X + 1000;
+      van(vx, GROUND, T);
+      if (k2 <= 0) { const cx = lerp(b0[0], b1[0], k), cy = lerp(b0[1], b1[1], k); crate(cx, cy, 20, 40); }
+      else if (k2 < 1) { const cx = lerp(b1[0], vx + 40, ease(k2)), cy = lerp(b1[1], GROUND - 40, ease(k2)) - Math.sin(k2 * Math.PI) * 60; crate(cx, cy, 20, 40); }
+      text('ABUJA · FCT', X + 1050, 200, C.white, '600 34px "JetBrains Mono", monospace');
+    } });
+
+  scene({ id: 'lastmile', dur: 2.8, scan: [0.3, 0.72], scanLabel: 'LUCEM · live ETA shared with client', num: '14', title: 'Last mile', place: 'Airport Road → Central Business District', status: 7, doc: 'Driver ETA 38 min · live link sent',
+    draw(lt, X, T) {
+      ground(X); abuja(X + 100);
+      // office tower at right
+      const ox = X + 1240;
+      box(ox, GROUND, 40, 200, 420, 120, C.line, 1.3);
+      for (let r = 0; r < 12; r++) for (let c = 0; c < 4; c++) { const p = P(ox + 18 + c * 46, GROUND - 30 - r * 32, 40); stroke(C.faint, 1); ctx.strokeRect(p[0], p[1] - 18, 30, 18); }
+      text('CLIENT SITE', ox + 30, GROUND - 440, C.line, '600 13px "JetBrains Mono", monospace');
+      const vx = lerp(X - 80, X + 1010, ease(seg(lt, 0, 0.7)));
+      van(vx, GROUND, T);
+      const k = seg(lt, 0.72, 0.95);
+      if (k > 0) { const cx = lerp(vx + 120, ox + 70, ease(k)); crate(cx, GROUND, 40, 40); }
+      if (lt > 0.92) tag('HANDED OVER · Head of Projects', P(ox + 110, GROUND - 40, 40)[0], P(ox + 110, GROUND - 40, 40)[1], '#3ddc84');
+    } });
+
+  scene({ id: 'done', dur: 2.8, num: '15', title: 'Delivered', place: 'Client site · Abuja', status: 8, doc: 'POD signed · Invoice INV 3107 INVERTER closed',
+    draw(lt, X) { ground(X); ctx.save(); const k = fitMonitor(X, lt, 'out', 40); crate(X + 1330, GROUND, 30, 46); text('40/40 ✓', X + 1326, GROUND + 40, '#3ddc84', '600 16px "JetBrains Mono", monospace'); ctx.restore(); } });
+
+  // timeline
+  let acc = 0; S.forEach((s, i) => { s.start = acc; acc += s.dur; s.X = i * SW; });
+  const FWD = acc, HOLD = 0.4, REW = 2.8, TOTAL = FWD + HOLD + REW;
+
+  // ---- starfield / grid --------------------------------------------------
+  const stars = Array.from({ length: 220 }, () => [Math.random() * 1, Math.random() * 1, Math.random() * 1.4 + .3, Math.random()]);
+
+  // ---- render ------------------------------------------------------------
+  function sceneAt(t) { for (let i = S.length - 1; i >= 0; i--) if (t >= S[i].start) return i; return 0; }
+
+  function render(T, wall, rewinding, rk) {
+    focus = null;
+    const t = clamp(T, 0, FWD - 0.0001);
+    const i = sceneAt(t), s = S[i], lt = (t - s.start) / s.dur;
+    // camera
+    let camX = s.X + SW / 2;
+    const inTr = i < S.length - 1 && t > s.start + s.dur - TR;
+    let trK = 0;
+    if (inTr) { trK = ease((t - (s.start + s.dur - TR)) / TR); camX = lerp(s.X + SW / 2, S[i + 1].X + SW / 2, trK); }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, cw, ch);
+
+    // stars (screen space, parallax)
+    for (const st of stars) {
+      const x = ((st[0] * cw * 1.5 - camX * 0.04 * st[2] * scale) % (cw * 1.5) + cw * 1.5) % (cw * 1.5) - cw * .25;
+      ctx.fillStyle = `rgba(160,180,255,${0.15 + 0.35 * st[3]})`; ctx.fillRect(x, st[1] * ch * 0.75, st[2], st[2]);
+    }
+
+    const oy = ch / 2 - (VH / 2) * scale + (cw < 700 ? -60 : -80); oyNow = oy; TS = Math.max(0, (112 - oy) / scale - 126); // push top-left captions below the nav
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * (cw / 2 - camX * scale), dpr * oy);
+
+    // perspective floor grid
+    ctx.shadowBlur = 0;
+    const left = camX - cw / scale / 2 - 100, right = camX + cw / scale / 2 + 100;
+    stroke('rgba(90,120,220,0.07)', 1);
+    for (let gx = Math.floor(left / 80) * 80; gx < right; gx += 80) L(gx, GROUND, camX + (gx - camX) * 1.8, VH + 400);
+    for (let k = 1; k < 8; k++) { const y = GROUND + k * k * 6; L(left, y, right, y); }
+
+    const draw = (idx, l) => { ctx.save(); S[idx].draw(l, S[idx].X, wall); ctx.restore(); };
+    if (inTr) draw(i + 1, 0);
+    if (i > 0 && t - s.start < 0.05) draw(i - 1, 1);
+    draw(i, lt);
+
+    // motion streaks during transitions
+    if (inTr) {
+      const v = Math.sin(trK * Math.PI);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.strokeStyle = `rgba(170,190,255,${0.25 * v})`; ctx.lineWidth = 1; ctx.shadowBlur = 0;
+      for (let k = 0; k < 40; k++) { const y = (k * 137.5) % ch, x = (k * 311) % cw; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 220 * v, y); ctx.stroke(); }
+    }
+
+    // vignette
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = ctx.createRadialGradient(cw / 2, ch / 2, ch * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.7)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cw, ch);
+
+    if (rewinding) rewindFX(rk, wall);
+    return { i, lt, s };
+  }
+
+  function scanCone(ex, ey, fx, fy, a, label, w) {
+    const ctx = sctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ang = Math.atan2(fy - ey, fx - ex), d = Math.hypot(fx - ex, fy - ey), sp = 0.07;
+    const g = ctx.createLinearGradient(ex, ey, fx, fy);
+    g.addColorStop(0, `rgba(255,59,59,${0.32 * a})`); g.addColorStop(1, `rgba(255,59,59,${0.06 * a})`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(ex, ey);
+    ctx.lineTo(ex + Math.cos(ang - sp) * d, ey + Math.sin(ang - sp) * d);
+    ctx.lineTo(ex + Math.cos(ang + sp) * d, ey + Math.sin(ang + sp) * d); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = `rgba(255,59,59,${0.55 * a})`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + Math.cos(ang - sp) * d, ey + Math.sin(ang - sp) * d);
+    ctx.moveTo(ex, ey); ctx.lineTo(ex + Math.cos(ang + sp) * d, ey + Math.sin(ang + sp) * d); ctx.stroke();
+    // target reticle
+    const r = Math.max(22, d * sp * 1.05), spin = w * 1.5;
+    ctx.strokeStyle = `rgba(255,59,59,${0.9 * a})`; ctx.lineWidth = 1.4; ctx.shadowColor = '#ff3b3b'; ctx.shadowBlur = 10;
+    for (let q = 0; q < 4; q++) { const s0 = spin + q * Math.PI / 2; ctx.beginPath(); ctx.arc(fx, fy, r, s0, s0 + 0.9); ctx.stroke(); }
+    ctx.shadowBlur = 0;
+    // sweep line inside the cone
+    const sw = (w * 1.2) % 1;
+    ctx.strokeStyle = `rgba(255,140,140,${0.5 * a})`; ctx.beginPath();
+    const px = ex + Math.cos(ang) * d * sw, py = ey + Math.sin(ang) * d * sw, hw = d * sw * Math.tan(sp);
+    ctx.moveTo(px - Math.sin(ang) * hw, py + Math.cos(ang) * hw); ctx.lineTo(px + Math.sin(ang) * hw, py - Math.cos(ang) * hw); ctx.stroke();
+    if (label) {
+      ctx.font = '600 12px "JetBrains Mono", monospace'; const tw = ctx.measureText(label).width;
+      const lx = Math.min(cw - tw - 24, Math.max(12, fx - tw / 2)), ly = fy + r + 26;
+      ctx.globalAlpha = a; ctx.fillStyle = 'rgba(4,7,15,0.85)'; ctx.fillRect(lx - 8, ly - 15, tw + 16, 22);
+      ctx.strokeStyle = 'rgba(255,59,59,0.7)'; ctx.strokeRect(lx - 8, ly - 15, tw + 16, 22);
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(label, lx, ly); ctx.globalAlpha = 1;
+    }
+  }
+
+  function rewindFX(k, wall) {
+    // scanlines, tracking bar, chroma tint, jitter
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    for (let y = 0; y < ch; y += 3) ctx.fillRect(0, y, cw, 1);
+    const by = ((wall * 900) % (ch + 120)) - 60;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, by, cw, 40);
+    ctx.fillStyle = 'rgba(255,40,40,0.06)'; ctx.fillRect(0, 0, cw, ch);
+    for (let n = 0; n < 6; n++) { const y = Math.random() * ch; ctx.drawImage(canvas, 0, y * dpr, cw * dpr, 6 * dpr, (Math.random() - .5) * 40, y, cw, 6); }
+  }
+
+  // ---- HUD wiring ----------------------------------------------------------
+  const hud = {
+    num: document.getElementById('hud-num'), title: document.getElementById('hud-title'),
+    place: document.getElementById('hud-place'), doc: document.getElementById('hud-doc'),
+    tc: document.getElementById('hud-tc'), bar: document.getElementById('hud-bar'),
+    rew: document.getElementById('hud-rew'), rail: document.querySelectorAll('#hud-rail li'),
+    play: document.getElementById('hud-play'), chapters: document.getElementById('hud-chapters'),
+  };
+  if (hud.chapters) {
+    S.forEach((s, idx) => {
+      const b = document.createElement('button'); b.style.left = (s.start / FWD * 100) + '%';
+      b.title = `${s.num} ${s.title}`; b.setAttribute('aria-label', `Jump to ${s.num} ${s.title}`);
+      b.addEventListener('click', () => { clock = s.start + 0.01; if (!playing) togglePlay(); });
+      hud.chapters.appendChild(b);
+    });
+  }
+  let lastI = -1;
+  function updateHUD(i, T, rewinding) {
+    const s = S[i];
+    if (i !== lastI) {
+      lastI = i;
+      hud.num && (hud.num.textContent = `${s.num} / ${S.length}`);
+      hud.title && (hud.title.textContent = s.title);
+      hud.place && (hud.place.textContent = s.place);
+      hud.doc && (hud.doc.textContent = s.doc);
+      hud.rail.forEach((li, k) => { li.classList.toggle('on', k <= s.status); li.classList.toggle('now', k === s.status); });
+      [hud.title, hud.place, hud.doc].forEach(el => { if (!el) return; el.classList.remove('flip'); void el.offsetWidth; el.classList.add('flip'); });
+    }
+    const tt = clamp(T, 0, FWD), m = Math.floor(tt / 60), sec = Math.floor(tt % 60), fr = Math.floor((tt % 1) * 24);
+    hud.tc && (hud.tc.textContent = `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}:${String(fr).padStart(2, '0')}`);
+    hud.bar && (hud.bar.style.transform = `scaleX(${tt / FWD})`);
+    hud.rew && hud.rew.classList.toggle('show', rewinding);
+    document.body.classList.toggle('rewinding', rewinding);
+    document.body.classList.toggle('copy-off', rewinding || T > (heroLayout.narrow ? S[0].dur * 0.34 : S[0].dur - 0.4));
+  }
+
+  // ---- hero Lucem eye: the same eye as the Lucem section, drawn on the overlay.
+  // It follows whatever is red on screen, and scan cones leave from its pupil.
+  let eyeC = null; const eyeEl = document.querySelector('.hero-eye'), chipsEl = document.querySelector('.hud-chips');
+  function measureEye() {
+    chipsBottom = 0;
+    if (chipsEl) { const cb = canvas.getBoundingClientRect(), r = chipsEl.getBoundingClientRect(); if (r.height) { chipsBottom = r.bottom - cb.top; chipsRight = r.right - cb.left; } }
+    if (!eyeEl || getComputedStyle(eyeEl.closest('.hud-lucem')).display === 'none') { eyeC = null; return; }
+    const cb = canvas.getBoundingClientRect(), e = eyeEl.getBoundingClientRect();
+    eyeC = [e.left + e.width / 2 - cb.left, e.top + e.height / 2 - cb.top];
+  }
+  let gx = 0, gy = 0, blink = 0, nextBlink = 3;
+  const RED = '#ff3b3b', LN = a => `rgba(207,216,255,${a})`;
+  function drawEye(w, dt, cone) {
+    if (!sctx) return;
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0); sctx.clearRect(0, 0, cw, ch);
+    if (!eyeC) return null;
+    let tx, ty;
+    if (focus) { tx = clamp((focus[0] - eyeC[0]) / (cw * 0.45), -1, 1); ty = clamp((focus[1] - eyeC[1]) / (ch * 0.6), -1, 1); }
+    else { tx = Math.sin(w * 0.8) * 0.9; ty = Math.sin(w * 0.37) * 0.3; }
+    gx += (tx - gx) * 0.14; gy += (ty - gy) * 0.14;
+    nextBlink -= dt; if (nextBlink <= 0) { blink += dt * 7; if (blink >= 2) { blink = 0; nextBlink = 3 + Math.random() * 4; } }
+    const op = parseFloat(getComputedStyle(chipsEl).opacity) || 0;
+    if (op < 0.02) return null;
+    const ctx = sctx, cx = eyeC[0], cy = eyeC[1], ew = 30, open = blink === 0 ? 1 : Math.abs(1 - blink), eh = 10 * open, R = 8.5;
+    const ex = cx + gx * 15, ey = cy + gy * 3;
+    if (cone) cone(ex, ey, op);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = op; ctx.save();
+    ctx.beginPath(); ctx.moveTo(cx - ew, cy);
+    ctx.bezierCurveTo(cx - ew * .4, cy - eh * 1.3, cx + ew * .4, cy - eh * 1.3, cx + ew, cy);
+    ctx.bezierCurveTo(cx + ew * .4, cy + eh * 1.3, cx - ew * .4, cy + eh * 1.3, cx - ew, cy); ctx.closePath();
+    ctx.fillStyle = '#04070f'; ctx.fill();
+    ctx.strokeStyle = LN(0.9); ctx.lineWidth = 1.2; ctx.shadowColor = LN(0.6); ctx.shadowBlur = 8; ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.clip();
+    for (let i = 0; i < 40; i++) { const a = w * 0.3 + i / 40 * Math.PI * 2; ctx.strokeStyle = i % 8 === 0 ? RED : LN(0.45); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * R * .62, ey + Math.sin(a) * R * .62); ctx.lineTo(ex + Math.cos(a) * R, ey + Math.sin(a) * R); ctx.stroke(); }
+    const pg = ctx.createRadialGradient(ex, ey, 0, ex, ey, R * .5);
+    pg.addColorStop(0, '#ff6a6a'); pg.addColorStop(.45, '#D42B2B'); pg.addColorStop(1, '#2a0406');
+    ctx.fillStyle = pg; ctx.shadowColor = RED; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(ex, ey, R * .5, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.arc(ex - 1.6, ey - 1.6, 1, 0, 7); ctx.fill();
+    ctx.restore(); ctx.globalAlpha = 1;
+    return [ex, ey, op];
+  }
+  if (document.fonts) document.fonts.ready.then(() => { measureCopy(); measureEye(); });
+
+  // ---- clock -------------------------------------------------------------
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let clock = 0, playing = true, last = performance.now(), wall = 0, visible = true;
+  function togglePlay() {
+    playing = !playing;
+    if (hud.play) { hud.play.setAttribute('aria-pressed', String(!playing)); hud.play.textContent = playing ? 'Pause' : 'Play'; }
+  }
+  hud.play && hud.play.addEventListener('click', togglePlay);
+  const replay = document.getElementById('hud-replay');
+  replay && replay.addEventListener('click', () => { clock = 0; if (!playing) togglePlay(); });
+  new IntersectionObserver(e => { visible = e[0].isIntersecting; }).observe(canvas);
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (playing && visible) { clock += dt; wall += dt; }
+    if (clock >= TOTAL) clock = 0;
+    let T, rewinding = false, rk = 0;
+    if (clock < FWD) T = clock;
+    else if (clock < FWD + HOLD) T = FWD - 0.001;
+    else { rewinding = true; rk = (clock - FWD - HOLD) / REW; T = (FWD - 0.001) * (1 - ease(rk)); }
+    if (visible) {
+      const { i, lt, s } = render(T, rewinding ? wall * -3 : wall, rewinding, rk);
+      updateHUD(i, T, rewinding);
+      drawEye(wall, dt, (ex, ey, op) => {
+        if (!s.scan || !focus || rewinding) return;
+        const a = Math.min(seg(lt, s.scan[0], s.scan[0] + 0.12), 1 - seg(lt, s.scan[1] - 0.1, s.scan[1])) * op;
+        if (a > 0) scanCone(ex, ey, focus[0], focus[1], a, s.scanLabel, wall);
+      });
+    }
+    requestAnimationFrame(frame);
+  }
+  resize();
+  requestAnimationFrame(frame);
+  window.__journey = { S, FWD, TOTAL, seek: v => { clock = v; } };
+})();
