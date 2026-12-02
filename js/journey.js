@@ -861,7 +861,11 @@
 
   // timeline
   let acc = 0; S.forEach((s, i) => { s.start = acc; acc += s.dur; s.X = i * SW; });
-  const FWD = acc, HOLD = 0.4, REW = 2.8, TOTAL = FWD + HOLD + REW;
+  const FWD = acc, HOLD = 0.4, REW = 2.8, REST = 0.3, TOTAL = FWD + HOLD + REW + REST;
+  // Rewind runs at an even speed (short ramp in, short brake) so it travels all the way
+  // back to the opening frame, rests there a beat, then the hero plays forward again.
+  const RA = 0.12, RD = 0.1, RV = 1 / (1 - RA / 2 - RD / 2);
+  const rewPos = k => (k < RA ? RV * k * k / (2 * RA) : k < 1 - RD ? RV * (RA / 2 + k - RA) : 1 - RV * (1 - k) * (1 - k) / (2 * RD));
   // The progress bar sits under the stage labels and crosses each label's column
   // while that stage's scenes play (time is mapped piecewise, stage by stage).
   const statusAt = (s, lt) => (s.status2 && lt >= s.status2[1] ? s.status2[0] : s.status);
@@ -1075,7 +1079,8 @@
     let T, rewinding = false, rk = 0;
     if (clock < FWD) T = clock;
     else if (clock < FWD + HOLD) T = FWD - 0.001;
-    else { rewinding = true; rk = (clock - FWD - HOLD) / REW; T = (FWD - 0.001) * (1 - ease(rk)); }
+    else if (clock < FWD + HOLD + REW) { rewinding = true; rk = (clock - FWD - HOLD) / REW; T = (FWD - 0.001) * (1 - rewPos(rk)); }
+    else T = 0;
     if (visible) {
       const { i, lt, s } = render(T, rewinding ? wall * -3 : wall, rewinding, rk);
       updateHUD(i, T, rewinding);
