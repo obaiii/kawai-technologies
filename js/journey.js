@@ -46,6 +46,13 @@
     const pr = r.getBoundingClientRect(), t = tr.getBoundingClientRect();
     if (!t.width || !pr.width) return;
     r.style.marginLeft = (t.left - pr.left) + 'px'; r.style.width = t.width + 'px';
+    // shrink the stage names just enough that every one shows whole at this width
+    const lis = [...r.children]; lis.forEach(li => { li.style.fontSize = ''; li.style.letterSpacing = ''; });
+    const over = Math.max(...lis.map(li => li.scrollWidth / Math.max(1, li.clientWidth)));
+    if (over > 1) {
+      const fs = parseFloat(getComputedStyle(lis[0]).fontSize) / over * 0.97;
+      lis.forEach(li => { li.style.letterSpacing = '0.01em'; li.style.fontSize = Math.max(7, fs) + 'px'; });
+    }
   }
   document.fonts && document.fonts.ready.then(() => alignRail());
   window.addEventListener('resize', resize);
