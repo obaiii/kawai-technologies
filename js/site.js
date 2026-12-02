@@ -5,7 +5,7 @@
   document.querySelectorAll('.reveal').forEach(el => io.observe(el));
 
   // rolling digit counters (Terminal-style odometer)
-  document.querySelectorAll('.roll').forEach(el => {
+  document.querySelectorAll('.roll[data-to]').forEach(el => {
     const to = String(el.dataset.to), suffix = el.dataset.suffix || '';
     el.innerHTML = '';
     to.split('').forEach(d => {
@@ -22,12 +22,28 @@
     }), { threshold: 0.5 }).observe(el);
   });
 
-  // tabs
-  const tabs = document.querySelectorAll('.tabs button'), panes = document.querySelectorAll('.tabpane');
-  tabs.forEach(t => t.addEventListener('click', () => {
-    tabs.forEach(x => x.setAttribute('aria-selected', String(x === t)));
-    panes.forEach((p, i) => p.classList.toggle('active', i === +t.dataset.tab));
-  }));
+  // tabs: cycle automatically while in view; pause on hover or focus, restart the timer after a click
+  const tabs = [...document.querySelectorAll('.tabs button')], panes = document.querySelectorAll('.tabpane');
+  const tabBar = document.querySelector('.tabs'), tabWrap = document.querySelector('.platform');
+  const TAB_MS = 6000; let tabCur = 0, tabTimer = null, tabSeen = false, tabHold = false;
+  const showTab = i => {
+    tabCur = (i + tabs.length) % tabs.length;
+    tabs.forEach((x, k) => x.setAttribute('aria-selected', String(k === tabCur)));
+    panes.forEach((p, k) => p.classList.toggle('active', k === tabCur));
+    const t = tabs[tabCur], l = t.offsetLeft - tabBar.offsetLeft;
+    if (l < tabBar.scrollLeft || l + t.offsetWidth > tabBar.scrollLeft + tabBar.clientWidth) tabBar.scrollTo({ left: l - 12, behavior: 'smooth' });
+  };
+  const tabRun = () => {
+    clearTimeout(tabTimer); tabBar.classList.remove('cycling');
+    if (!tabSeen || tabHold || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    void tabBar.offsetWidth; tabBar.classList.add('cycling');
+    tabTimer = setTimeout(() => { showTab(tabCur + 1); tabRun(); }, TAB_MS);
+  };
+  tabBar.style.setProperty('--tab-ms', TAB_MS + 'ms');
+  tabs.forEach((t, i) => t.addEventListener('click', () => { showTab(i); tabRun(); }));
+  tabWrap.addEventListener('mouseenter', e => { if (matchMedia('(hover: hover)').matches) { tabHold = true; tabRun(); } });
+  tabWrap.addEventListener('mouseleave', () => { tabHold = false; tabRun(); });
+  new IntersectionObserver(es => es.forEach(e => { tabSeen = e.isIntersecting; tabRun(); }), { threshold: 0.35 }).observe(document.querySelector('.tabpanes'));
 
   // nav
   const nav = document.getElementById('nav'), toggle = document.querySelector('.nav-toggle');
