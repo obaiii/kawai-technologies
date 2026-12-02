@@ -101,13 +101,13 @@
     for (let i = 0; i < 3; i++) { const a = rot + i * 2.094; L(x, y, x + Math.cos(a) * r * .8, y + Math.sin(a) * r * .8); }
   }
 
-  // ---- Kawai livery: the real wordmark (white letters, red flick) painted on vehicle sides
-  const logoImg = new Image(); logoImg.src = 'assets/kawai-logo-white.png';
-  const LOGO = { sx: 15, sy: 36, sw: 909, sh: 198 };
+  // ---- Kawai livery: outline of the wordmark (wireframe blue, red flick) on vehicle sides
+  const logoImg = new Image(); logoImg.src = 'assets/kawai-logo-outline.png';
+  const LOGO = { sx: 0, sy: 0, sw: 492, sh: 117 };
   function livery(x, y, w, a = 0.95) { // (x, y) = top-left on a front face; w = painted width
     if (!logoImg.complete || !logoImg.naturalWidth) return;
     const h = w * LOGO.sh / LOGO.sw;
-    ctx.save(); ctx.globalAlpha *= a; ctx.shadowColor = 'rgba(200,215,255,0.45)'; ctx.shadowBlur = 8;
+    ctx.save(); ctx.globalAlpha *= a; ctx.shadowColor = 'rgba(170,190,255,0.5)'; ctx.shadowBlur = 4;
     ctx.drawImage(logoImg, LOGO.sx, LOGO.sy, LOGO.sw, LOGO.sh, x, y, w, h);
     ctx.restore();
   }
@@ -119,7 +119,7 @@
     if (cargo === 'container') {
       box(x, y - 26, 20, 300, 110, 60, C.line, 1.3);
       for (let i = 1; i < 14; i++) { const p = P(x + i * 21.4, y - 26, 20), q = P(x + i * 21.4, y - 136, 20); stroke(C.faint, 1); L(p[0], p[1], q[0], q[1]); }
-      livery(x + 66, y - 104, 190);
+      livery(x + 94, y - 104, 136);
       text('KWIU 418207 · 40HC', x + 22, y - 44, C.dim, '500 11px "JetBrains Mono", monospace');
       if (doorsOpen > 0) { const p = P(x, y - 26, 20), q = P(x, y - 136, 20); stroke(C.red, 1.4, 8); L(p[0] - 30 * doorsOpen, p[1] + 6, q[0] - 30 * doorsOpen, q[1] + 6); }
     }
@@ -128,7 +128,7 @@
     const cx = x + 310;
     box(cx, y - 18, 20, 80, 92, 60, C.line, 1.4);
     stroke(C.line, 1.2); poly([P(cx + 40, y - 70, 20), P(cx + 76, y - 70, 20), P(cx + 76, y - 100, 20), P(cx + 48, y - 100, 20)], true); ctx.stroke();
-    livery(cx + 18, y - 60, 52);
+    livery(cx + 22, y - 60, 40);
     [x + 30, x + 70, x + 230, x + 268, cx + 56].forEach(wx => { const p = P(wx, y - 14, 20); wheel(p[0], p[1], 15, rot); });
   }
   function van(x, y, t) {
@@ -137,7 +137,7 @@
     box(x, y - 16, 16, 150, 76, 48, C.line, 1.4);
     box(x + 150, y - 16, 16, 46, 52, 48, C.line, 1.4);
     stroke(C.line, 1); poly([P(x + 160, y - 44, 16), P(x + 190, y - 44, 16), P(x + 196, y - 62, 16), P(x + 166, y - 62, 16)], true); ctx.stroke();
-    livery(x + 30, y - 84, 112);
+    livery(x + 42, y - 82, 84);
     text('LAST MILE', x + 30, y - 44, C.dim, '600 10px "JetBrains Mono", monospace');
     [x + 34, x + 168].forEach(wx => { const p = P(wx, y - 12, 16); wheel(p[0], p[1], 13, rot); });
   }
@@ -147,7 +147,7 @@
     ctx.fillStyle = C.fill; poly(hull, true); ctx.fill(); ctx.stroke();
     const hb = [P(x + 640, y - 60, 70), P(x, y - 60, 70)];
     poly([hull[0], hb[1], hb[0], hull[1]]); ctx.stroke();
-    livery(x + 140, y - 52, 210);
+    livery(x + 150, y - 48, 150);
     text('MV KAWAI STAR · IMO 9412207', x + 380, y - 22, C.dim, '500 12px "JetBrains Mono", monospace');
     // bridge
     box(x + 30, y - 60, 10, 70, 110, 50, C.line, 1.3);
@@ -178,7 +178,7 @@
     stroke(C.line, 1.2); ctx.strokeRect(-40, 40, 50, 18);
     // windows
     for (let i = 0; i < 8; i++) { stroke(C.dim, 1); ctx.strokeRect(10 + i * 22, -8, 8, 9); }
-    livery(-160, -14, 150); // clear of the aft cargo door (local x -228..-177)
+    livery(-150, -12, 110); // clear of the aft cargo door (local x -228..-177)
     text('CARGO', 12, 18, C.dim, '600 10px "JetBrains Mono", monospace');
     ctx.restore();
   }
