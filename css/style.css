@@ -79,7 +79,7 @@ body.copy-off .hero-copy { opacity: 0; transform: translateY(-12px); }
 .flip { animation: flip .45s cubic-bezier(.2,.8,.2,1); }
 @keyframes flip { from { opacity: 0; transform: translateY(8px); filter: blur(4px); } }
 
-.hud-rail { list-style: none; display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; margin-bottom: 12px; }
+.hud-rail { list-style: none; display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-bottom: 12px; }
 .hud-rail li { font-size: .62rem; letter-spacing: .06em; text-transform: uppercase; color: rgba(139,151,184,.55); padding-top: 8px; border-top: 2px solid rgba(255,255,255,.1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .3s, border-color .3s; }
 .hud-rail li.on { color: #cfd8ff; border-color: rgba(207,216,255,.55); }
 .hud-rail li.now { color: #fff; border-color: var(--red-hot); box-shadow: 0 -6px 14px -8px var(--red-hot); }

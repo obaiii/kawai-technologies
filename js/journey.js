@@ -538,11 +538,31 @@
       box(X + 80, cy, 10, 1460, 14, 70, C.line, 1.2);
       for (let i = 0; i < 70; i++) { const xx = X + 80 + ((i * 22 + T * 60) % 1460); const a = P(xx, cy - 14, 10), b = P(xx, cy - 14, 80); stroke(C.faint, 1); L(a[0], a[1], b[0], b[1]); }
       for (let i = 0; i < 9; i++) { const a = P(X + 120 + i * 170, cy, 40); stroke(C.dim, 1); L(a[0], a[1], a[0], a[1] + 76); }
-      // robot arms
-      [[X + 480, 0], [X + 900, 1.3]].forEach(([rx, ph]) => {
+      // our unit is built at the start of the line, under the left arm, then rides the conveyor
+      const built = seg(lt, 0.0, 0.4);
+      const ox = lerp(X + 260, X + 1380, seg(lt, 0.42, 0.98));
+      const uh = 34 * Math.max(.15, built);
+      // robot arms: the left one stands at the build spot and works on the unit until it is built
+      [[X + 200, 0, true], [X + 900, 1.3, false]].forEach(([rx, ph, builder]) => {
         const base = P(rx, cy - 14, 0); box(rx - 30, GROUND, 0, 60, 30, 40, C.line, 1.2);
+        const L1 = 170, L2 = 130, j1 = [base[0], GROUND - 30];
         const a1 = -1.9 + Math.sin(T * 2.4 + ph) * 0.35, a2 = 1.2 + Math.sin(T * 2.4 + ph + 1) * 0.5;
-        const j1 = [base[0], GROUND - 30], j2 = [j1[0] + Math.cos(a1) * 170, j1[1] + Math.sin(a1) * 170], j3 = [j2[0] + Math.cos(a1 + a2) * 130, j2[1] + Math.sin(a1 + a2) * 130];
+        let j2 = [j1[0] + Math.cos(a1) * L1, j1[1] + Math.sin(a1) * L1], j3 = [j2[0] + Math.cos(a1 + a2) * L2, j2[1] + Math.sin(a1 + a2) * L2];
+        if (builder) {
+          // tool tip on the top of the unit (with a small welding jitter), easing back to the idle sweep once built
+          const top = P(ox + 17, cy - 14 - uh, 43), work = [top[0] + Math.sin(T * 9) * 6, top[1] - 12 + Math.sin(T * 13) * 3];
+          const r = ease(seg(lt, 0.4, 0.55));
+          const tg = [lerp(work[0], j3[0], r), lerp(work[1], j3[1], r)];
+          const dx = tg[0] - j1[0], dy = tg[1] - j1[1], d = clamp(Math.hypot(dx, dy), L1 - L2 + 1, L1 + L2 - 1);
+          const th = Math.atan2(dy, dx), be = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+          j2 = [j1[0] + Math.cos(th - be) * L1, j1[1] + Math.sin(th - be) * L1];         // elbow up
+          const a = Math.atan2(tg[1] - j2[1], tg[0] - j2[0]); j3 = [j2[0] + Math.cos(a) * L2, j2[1] + Math.sin(a) * L2];
+          if (built < 1 && !role) {                                                      // sparks while building
+            ctx.save(); ctx.globalAlpha = 0.5 + 0.5 * Math.sin(T * 30); stroke('#ffcf3d', 1, 6);
+            for (let q = 0; q < 4; q++) { const an = T * 7 + q * 1.7; L(j3[0], j3[1] + 6, j3[0] + Math.cos(an) * 12, j3[1] + 6 + Math.abs(Math.sin(an)) * 10); }
+            ctx.restore();
+          }
+        }
         stroke(C.line, 2.2); poly([j1, j2, j3]); ctx.stroke();
         [j1, j2].forEach(j => { ctx.beginPath(); ctx.arc(j[0], j[1], 8, 0, 7); ctx.stroke(); });
         stroke(C.red, 1.4, 10); L(j3[0] - 8, j3[1], j3[0] + 8, j3[1]); glowDot(j3[0], j3[1] + 6, 2.5);
@@ -552,16 +572,14 @@
         const xx = X + 40 + ((i * 140 + T * 60) % 1500);
         box(xx, cy - 14, 26, 34, 34, 34, C.dim, 1);
       }
-      const ox = lerp(X + 260, X + 1380, seg(lt, 0.05, 0.98));
-      const built = seg(lt, 0.0, 0.55);
       if (role) return;                                         // the unit is handed across the cut
       if (built < 1) {
-        ctx.globalAlpha = 0.4 + built * 0.6; box(ox, cy - 14, 26, 34, 34 * Math.max(.15, built), 34, C.red, 1.6, { glow: 10 }); ctx.globalAlpha = 1;
+        ctx.globalAlpha = 0.4 + built * 0.6; box(ox, cy - 14, 26, 34, uh, 34, C.red, 1.6, { glow: 10 }); ctx.globalAlpha = 1;
       } else crate(ox, cy - 14, 26);
       if (lt > 0.55) tag('UNIT 01/40 · FAT ✓ · S/N KW-IC-26-0001', P(ox + 34, cy - 48, 26)[0], P(ox + 34, cy - 48, 26)[1] - 4, C.red);
     } });
 
-  scene({ id: 'pallet', dur: 3, scan: [0.3, 0.62], scanLabel: 'LUCEM · packing list matched', num: '04', title: 'Palletised', place: 'Dispatch bay · Istanbul', status: 1, doc: 'Packing list · 40 units · 312 kg',
+  scene({ id: 'pallet', dur: 3, scan: [0.3, 0.62], scanLabel: 'LUCEM · packing list matched', num: '04', title: 'Palletised', place: 'Dispatch bay · Istanbul', status: 2, doc: 'Packing list · 40 units · 312 kg',
     draw(lt, X, T, role) {
       ground(X);
       const px = X + 720, py = GROUND;
@@ -604,7 +622,7 @@
       });
     } });
 
-  scene({ id: 'warehouse', dur: 2.5, num: '05', title: 'Consolidated', place: 'Kawai consolidation hub · Istanbul', status: 1, doc: 'Warehouse receipt WR-IST-2291',
+  scene({ id: 'warehouse', dur: 2.5, num: '05', title: 'Consolidated', place: 'Kawai consolidation hub · Istanbul', status: 2, doc: 'Warehouse receipt WR-IST-2291',
     draw(lt, X, T, role) {
       ground(X);
       // racks
@@ -627,7 +645,7 @@
       if (lt > 0.35 && lt < 0.75) tag('Consolidating with 6 other Kawai POs', fx + 170, GROUND - 200, C.line);
     } });
 
-  scene({ id: 'road-tr', dur: 2.5, num: '06', title: 'On the road', place: 'Istanbul → Ambarlı Port', status: 2, doc: 'Container KWIU 418207 · seal KW-55102',
+  scene({ id: 'road-tr', dur: 2.5, num: '06', title: 'On the road', place: 'Istanbul → Ambarlı Port', status: 3, doc: 'Container KWIU 418207 · seal KW-55102',
     draw(lt, X, T, role) {
       ground(X); skylineIstanbul(X);
       for (let i = 0; i < 30; i++) { const xx = X - 100 + ((i * 70 - T * 0) % 1800); stroke(C.dim, 2); L(xx, GROUND + 30, xx + 30, GROUND + 30); }
@@ -641,7 +659,7 @@
       if (lt > 0.32 && lt < 0.7) tag('SEALED · KW-55102 · GPS ON', P(tx + 40, GROUND - 140, 20)[0], P(tx + 40, GROUND - 140, 20)[1], C.red);
     } });
 
-  scene({ id: 'port-tr', dur: 2.5, scan: [0.3, 0.68], scanLabel: 'LUCEM · B/L checked, client notified', num: '07', title: 'Port of loading', place: 'Ambarlı · Istanbul, TR', status: 3, doc: 'B/L MEDU-IST-055102 issued',
+  scene({ id: 'port-tr', dur: 2.5, scan: [0.3, 0.68], scanLabel: 'LUCEM · B/L checked, client notified', num: '07', title: 'Port of loading', place: 'Ambarlı · Istanbul, TR', status: 4, doc: 'B/L MEDU-IST-055102 issued',
     draw(lt, X, T, role) {
       ground(X);
       // quay edge + water
@@ -666,7 +684,7 @@
       if (lt > 0.88 && role !== 'prev') tag('LOADED · BAY 14 · VOY 2606W', P(sx + sdx + 300, yShip, 10)[0], P(sx + sdx + 300, yShip, 10)[1], C.red);
     } });
 
-  scene({ id: 'ocean', dur: 3.5, scan: [0.15, 0.74], scanLabel: 'LUCEM · ETA drift caught, haulier re-booked', num: '08', title: 'At sea', place: 'Mediterranean → Gibraltar → Gulf of Guinea', status: 4, doc: 'LionO live tracking · ETA Apapa D+14',
+  scene({ id: 'ocean', dur: 3.5, scan: [0.15, 0.74], scanLabel: 'LUCEM · ETA drift caught, haulier re-booked', num: '08', title: 'At sea', place: 'Mediterranean → Gibraltar → Gulf of Guinea', status: 5, doc: 'LionO live tracking · ETA Apapa D+14',
     draw(lt, X, T, role) {
       // sky: day/night cycles
       const day = lt * 14;
@@ -690,7 +708,7 @@
         [['IST', [0.62, 0.18]], ['GIB', [0.1, 0.33]], ['LAGOS', [0.42, 0.86]]], 'ROUTE · IST → APAPA');
     } });
 
-  scene({ id: 'apapa', dur: 2.5, scan: [0.08, 0.6], scanLabel: 'LUCEM · PAAR matched to invoice', num: '09', title: 'Discharged', place: 'Apapa Port · Lagos', status: 6, doc: 'PAAR issued · duties paid · released',
+  scene({ id: 'apapa', dur: 2.5, scan: [0.08, 0.6], scanLabel: 'LUCEM · PAAR matched to invoice', num: '09', title: 'Discharged', place: 'Apapa Port · Lagos', status: 7, doc: 'PAAR issued · duties paid · released',
     draw(lt, X, T, role) {
       ground(X); skylineLagos(X);
       stroke(C.line, 1.2); L(X + 780, GROUND, X + 780, GROUND + 40); waves(X - 300, GROUND + 40, T, 4);
@@ -718,7 +736,7 @@
       }
     } });
 
-  scene({ id: 'bridge', dur: 2.2, num: '10', title: 'Across the lagoon', place: 'Apapa → Third Mainland → MMIA', status: 7, doc: 'Escort + tracker · ETA 1h 40m',
+  scene({ id: 'bridge', dur: 2.2, num: '10', title: 'Across the lagoon', place: 'Apapa → Third Mainland → MMIA', status: 8, doc: 'Escort + tracker · ETA 1h 40m',
     draw(lt, X, T, role) {
       // bridge deck + piers over lagoon
       const deck = GROUND;
@@ -737,7 +755,7 @@
       text('THIRD MAINLAND BRIDGE · 11.8 km', X + 240, 200 + TS, C.white, '600 28px "JetBrains Mono", monospace');
     } });
 
-  scene({ id: 'mmia', dur: 2.5, scan: [0.15, 0.68], scanLabel: 'LUCEM · air cut-off confirmed', num: '11', title: 'Airside', place: 'MMIA Cargo Terminal · Ikeja', status: 7, doc: 'MAWB 083-4471 2290 · NAHCO',
+  scene({ id: 'mmia', dur: 2.5, scan: [0.15, 0.68], scanLabel: 'LUCEM · air cut-off confirmed', num: '11', title: 'Airside', place: 'MMIA Cargo Terminal · Ikeja', status: 8, doc: 'MAWB 083-4471 2290 · NAHCO',
     draw(lt, X, T, role) {
       ground(X);
       if (role !== 'next') truck(X - 420, GROUND, T, 'container'); // parked where scene 10 left it
@@ -762,7 +780,7 @@
       if (lt > 0.4 && lt < 0.85) tag('ULD-ready · 312 kg · DG: none', cx + 50, cy - 60, C.red);
     } });
 
-  scene({ id: 'flight', dur: 2.5, num: '12', title: 'Wheels up', place: 'LOS → ABV · 1h 05m', status: 7, doc: 'Flight KW 418 · Lagos → Abuja',
+  scene({ id: 'flight', dur: 2.5, num: '12', title: 'Wheels up', place: 'LOS → ABV · 1h 05m', status: 8, doc: 'Flight KW 418 · Lagos → Abuja',
     draw(lt, X, T, role) {
       // clouds parallax
       for (let i = 0; i < 9; i++) {
@@ -780,7 +798,7 @@
       text(`FL${String(Math.round(Math.sin(lt * Math.PI) * 280)).padStart(3, '0')}`, X + 240, 190 + TS, C.white, '600 34px "JetBrains Mono", monospace');
     } });
 
-  scene({ id: 'abv', dur: 2, num: '13', title: 'Touchdown', place: 'Nnamdi Azikiwe Intl · Abuja', status: 7, doc: 'Collected ABV cargo · 11:52 WAT',
+  scene({ id: 'abv', dur: 2, num: '13', title: 'Touchdown', place: 'Nnamdi Azikiwe Intl · Abuja', status: 8, doc: 'Collected ABV cargo · 11:52 WAT',
     draw(lt, X, T, role) {
       ground(X);
       if (role !== 'next') plane(X + 360, GROUND - 120, T, 0, 1.25);
@@ -794,7 +812,7 @@
       text('ABUJA · FCT', X + 1050, 200, C.white, '600 34px "JetBrains Mono", monospace');
     } });
 
-  scene({ id: 'lastmile', dur: 2.8, scan: [0.3, 0.72], scanLabel: 'LUCEM · live ETA shared with client', num: '14', title: 'Last mile', place: 'Airport Road → Central Business District', status: 7, doc: 'Driver ETA 38 min · live link sent',
+  scene({ id: 'lastmile', dur: 2.8, scan: [0.3, 0.72], scanLabel: 'LUCEM · live ETA shared with client', num: '14', title: 'Last mile', place: 'Airport Road → Central Business District', status: 8, doc: 'Driver ETA 38 min · live link sent',
     draw(lt, X, T, role) {
       ground(X); abuja(X + 100);
       // office tower at right
@@ -814,7 +832,7 @@
       if (lt > 0.72) tag('HANDED OVER · Head of Projects', P(ox + 110, GROUND - 40, 40)[0], P(ox + 110, GROUND - 40, 40)[1], '#3ddc84');
     } });
 
-  scene({ id: 'done', dur: 2.8, num: '15', title: 'Delivered', place: 'Client site · Abuja', status: 8, doc: 'POD signed · Invoice INV 3107 INVERTER closed',
+  scene({ id: 'done', dur: 2.8, num: '15', title: 'Delivered', place: 'Client site · Abuja', status: 9, doc: 'POD signed · Invoice INV 3107 INVERTER closed',
     draw(lt, X, T, role) { ground(X); ctx.save(); fitMonitor(X, lt, 'out', 40, role); if (role !== 'next') { crate(X + 1330, GROUND, 30, 46); text('40/40 ✓', X + 1326, GROUND + 40, '#3ddc84', '600 16px "JetBrains Mono", monospace'); } ctx.restore(); } });
 
   // timeline
