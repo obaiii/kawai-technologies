@@ -37,7 +37,17 @@
     if (scanCv) { scanCv.width = cw * dpr; scanCv.height = ch * dpr; }
     scale = Math.min(cw / VW * 1.22, ch / VH);
     if (cw < 700) scale = Math.min(cw / VW * 1.9, ch / VH);
+    alignRail();
   }
+  function alignRail() {
+    const r = document.getElementById('hud-rail'), tr = document.querySelector('.hud-track');
+    if (!r || !tr) return;
+    r.style.marginLeft = ''; r.style.width = '';
+    const pr = r.getBoundingClientRect(), t = tr.getBoundingClientRect();
+    if (!t.width || !pr.width) return;
+    r.style.marginLeft = (t.left - pr.left) + 'px'; r.style.width = t.width + 'px';
+  }
+  document.fonts && document.fonts.ready.then(() => alignRail());
   window.addEventListener('resize', resize);
 
   // ---- helpers ----------------------------------------------------------
@@ -708,7 +718,7 @@
         [['IST', [0.62, 0.18]], ['GIB', [0.1, 0.33]], ['LAGOS', [0.42, 0.86]]], 'ROUTE · IST → APAPA');
     } });
 
-  scene({ id: 'apapa', dur: 2.5, scan: [0.08, 0.6], scanLabel: 'LUCEM · PAAR matched to invoice', num: '09', title: 'Discharged', place: 'Apapa Port · Lagos', status: 7, doc: 'PAAR issued · duties paid · released',
+  scene({ id: 'apapa', dur: 2.5, scan: [0.08, 0.6], scanLabel: 'LUCEM · PAAR matched to invoice', num: '09', title: 'Discharged', place: 'Apapa Port · Lagos', status: 6, status2: [7, 0.6], doc: 'PAAR issued · duties paid · released',
     draw(lt, X, T, role) {
       ground(X); skylineLagos(X);
       stroke(C.line, 1.2); L(X + 780, GROUND, X + 780, GROUND + 40); waves(X - 300, GROUND + 40, T, 4);
@@ -804,8 +814,9 @@
       if (role !== 'next') plane(X + 360, GROUND - 120, T, 0, 1.25);
       const b0 = [X + 560, GROUND - 112], b1 = [X + 820, GROUND - 40];
       stroke(C.line, 1.6); L(b0[0], b0[1], b1[0], b1[1]); L(b0[0], b0[1] + 12, b1[0], b1[1] + 12);
-      const k = seg(lt, 0.05, 0.55), k2 = seg(lt, 0.55, 0.8);
-      const vx = X + 1000;
+      const k = seg(lt, 0.05, 0.38), k2 = seg(lt, 0.38, 0.58);
+      // loaded, the van pulls away during the cut and is already driving when scene 14 opens
+      const vx = X + 1000 + 1000 * herm(seg(lt, 0.62, 1), 0, 0.684);
       if (role !== 'prev') van(vx, GROUND, T);
       if (k2 <= 0) { if (role !== 'next') { const cx = lerp(b0[0], b1[0], k), cy = lerp(b0[1], b1[1], k); crate(cx, cy, 20, 40); } } // unloaded once the plane is on stand
       else if (k2 < 1) { const cx = lerp(b1[0], vx + 40, ease(k2)), cy = lerp(b1[1], GROUND - 40, ease(k2)) - Math.sin(k2 * Math.PI) * 60; crate(cx, cy, 20, 40); }
@@ -820,7 +831,7 @@
       box(ox, GROUND, 40, 200, 420, 120, C.line, 1.3);
       for (let r = 0; r < 12; r++) for (let c = 0; c < 4; c++) { const p = P(ox + 18 + c * 46, GROUND - 30 - r * 32, 40); stroke(C.faint, 1); ctx.strokeRect(p[0], p[1] - 18, 30, 18); }
       text('CLIENT SITE', ox + 30, GROUND - 440, C.line, '600 13px "JetBrains Mono", monospace');
-      const vx = lerp(X - 600, X + 1010, ease(seg(lt, 0, 0.58)));  // sets off from where scene 13 loaded it
+      const vx = X + 400 + 610 * herm(seg(lt, 0, 0.58), 2.39, 0);  // carries on from scene 13 at the same speed
       if (role !== 'next') van(vx, GROUND, T);
       // handed over, then the crate stays put on screen while the camera moves on to scene 15
       const k = seg(lt, 0.6, 0.72), g = ease(seg(lt, 1 - TR / 2.8, 1)), xo = HO.mon.out;
@@ -838,6 +849,20 @@
   // timeline
   let acc = 0; S.forEach((s, i) => { s.start = acc; acc += s.dur; s.X = i * SW; });
   const FWD = acc, HOLD = 0.4, REW = 2.8, TOTAL = FWD + HOLD + REW;
+  // The progress bar sits under the stage labels and crosses each label's column
+  // while that stage's scenes play (time is mapped piecewise, stage by stage).
+  const statusAt = (s, lt) => (s.status2 && lt >= s.status2[1] ? s.status2[0] : s.status);
+  const NST = 10, segA = new Array(NST).fill(Infinity), segB = new Array(NST).fill(-Infinity);
+  S.forEach(s => {
+    const cut = s.status2 ? s.start + s.dur * s.status2[1] : s.start + s.dur;
+    [[s.status, s.start, cut], s.status2 ? [s.status2[0], cut, s.start + s.dur] : null].forEach(p => {
+      if (!p) return; segA[p[0]] = Math.min(segA[p[0]], p[1]); segB[p[0]] = Math.max(segB[p[0]], p[2]);
+    });
+  });
+  function barPos(t) {
+    for (let k = 0; k < NST; k++) if (segB[k] > -Infinity && (t < segB[k] || k === NST - 1)) return (k + clamp((t - segA[k]) / (segB[k] - segA[k]))) / NST;
+    return 1;
+  }
 
   // ---- starfield / grid --------------------------------------------------
   const stars = Array.from({ length: 220 }, () => [Math.random() * 1, Math.random() * 1, Math.random() * 1.4 + .3, Math.random()]);
@@ -948,27 +973,27 @@
   };
   if (hud.chapters) {
     S.forEach((s, idx) => {
-      const b = document.createElement('button'); b.style.left = (s.start / FWD * 100) + '%';
+      const b = document.createElement('button'); b.style.left = (barPos(s.start) * 100) + '%';
       b.title = `${s.num} ${s.title}`; b.setAttribute('aria-label', `Jump to ${s.num} ${s.title}`);
       b.addEventListener('click', () => { clock = s.start + 0.01; if (!playing) togglePlay(); });
       hud.chapters.appendChild(b);
     });
   }
-  let lastI = -1;
+  let lastI = -1, lastSt = -1;
   function updateHUD(i, T, rewinding) {
-    const s = S[i];
+    const s = S[i], st = statusAt(s, (clamp(T, 0, FWD - 0.0001) - s.start) / s.dur);
+    if (st !== lastSt) { lastSt = st; hud.rail.forEach((li, k) => { li.classList.toggle('on', k <= st); li.classList.toggle('now', k === st); }); }
     if (i !== lastI) {
       lastI = i;
       hud.num && (hud.num.textContent = `${s.num} / ${S.length}`);
       hud.title && (hud.title.textContent = s.title);
       hud.place && (hud.place.textContent = s.place);
       hud.doc && (hud.doc.textContent = s.doc);
-      hud.rail.forEach((li, k) => { li.classList.toggle('on', k <= s.status); li.classList.toggle('now', k === s.status); });
       [hud.title, hud.place, hud.doc].forEach(el => { if (!el) return; el.classList.remove('flip'); void el.offsetWidth; el.classList.add('flip'); });
     }
     const tt = clamp(T, 0, FWD), m = Math.floor(tt / 60), sec = Math.floor(tt % 60), fr = Math.floor((tt % 1) * 24);
     hud.tc && (hud.tc.textContent = `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}:${String(fr).padStart(2, '0')}`);
-    hud.bar && (hud.bar.style.transform = `scaleX(${tt / FWD})`);
+    hud.bar && (hud.bar.style.transform = `scaleX(${barPos(tt)})`);
     hud.rew && hud.rew.classList.toggle('show', rewinding);
     document.body.classList.toggle('rewinding', rewinding);
     document.body.classList.toggle('copy-off', rewinding || T > (heroLayout.narrow ? S[0].dur * 0.34 : S[0].dur - 0.4));

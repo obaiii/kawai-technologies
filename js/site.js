@@ -124,10 +124,17 @@
     man.childNodes.forEach(n => (n.textContent.trim().split(/\s+/).filter(Boolean)).forEach(w => parts.push(`<span class="w${n.nodeName === 'EM' ? ' hl' : ''}">${w}</span>`)));
     man.innerHTML = parts.join(' ');
     const words = man.querySelectorAll('.w');
+    // The last word lights while the whole paragraph is still on screen below the
+    // nav bar, so the red words can be read together as one sentence.
+    const nav = document.querySelector('.nav');
     const onScroll = () => {
       const r = man.getBoundingClientRect(), vh = innerHeight;
-      const k = Math.min(1, Math.max(0, (vh * 0.85 - r.top) / (r.height + vh * 0.35)));
-      const n = Math.floor(k * words.length * 1.05);
+      const navB = nav ? nav.getBoundingClientRect().bottom : 0;
+      let endTop = navB + vh * 0.2;                              // a little scroll to spare with it all lit
+      if (endTop + r.height > vh) endTop = Math.max(navB + 8, vh - r.height);
+      const startTop = Math.max(vh * 0.85, endTop + vh * 0.3);
+      const k = Math.min(1, Math.max(0, (startTop - r.top) / (startTop - endTop)));
+      const n = Math.round(k * words.length);
       words.forEach((w, i) => w.classList.toggle('lit', i < n));
     };
     addEventListener('scroll', onScroll, { passive: true }); onScroll();
