@@ -836,7 +836,7 @@
       text('ABUJA · FCT', X + 1050, 200, C.white, '600 34px "JetBrains Mono", monospace');
     } });
 
-  scene({ id: 'lastmile', dur: 2.8, scan: [0.3, 0.72], scanLabel: 'LUCEM · live ETA shared with client', num: '14', title: 'Last mile', place: 'Airport Road → Central Business District', status: 8, doc: 'Driver ETA 38 min · live link sent',
+  scene({ id: 'lastmile', dur: 2.8, scan: [0.3, 0.72], scanLabel: 'LUCEM · live ETA shared with client', num: '14', title: 'Last mile', place: 'Airport Road → Central Business District', status: 9, doc: 'Driver ETA 38 min · live link sent',
     draw(lt, X, T, role) {
       ground(X); abuja(X + 100);
       // office tower at right
@@ -856,7 +856,7 @@
       if (lt > 0.72) tag('HANDED OVER · Head of Projects', P(ox + 110, GROUND - 40, 40)[0], P(ox + 110, GROUND - 40, 40)[1], '#3ddc84');
     } });
 
-  scene({ id: 'done', dur: 2.8, num: '15', title: 'Delivered', place: 'Client site · Abuja', status: 9, doc: 'POD signed · Invoice INV 3107 INVERTER closed',
+  scene({ id: 'done', dur: 2.8, num: '15', title: 'Delivered', place: 'Client site · Abuja', status: 10, doc: 'POD signed · Invoice INV 3107 INVERTER closed',
     draw(lt, X, T, role) { ground(X); ctx.save(); fitMonitor(X, lt, 'out', 40, role); if (role !== 'next') { crate(X + 1330, GROUND, 30, 46); text('40/40 ✓', X + 1326, GROUND + 40, '#3ddc84', '600 16px "JetBrains Mono", monospace'); } ctx.restore(); } });
 
   // timeline
@@ -865,7 +865,7 @@
   // The progress bar sits under the stage labels and crosses each label's column
   // while that stage's scenes play (time is mapped piecewise, stage by stage).
   const statusAt = (s, lt) => (s.status2 && lt >= s.status2[1] ? s.status2[0] : s.status);
-  const NST = 10, segA = new Array(NST).fill(Infinity), segB = new Array(NST).fill(-Infinity);
+  const NST = 11, segA = new Array(NST).fill(Infinity), segB = new Array(NST).fill(-Infinity);
   S.forEach(s => {
     const cut = s.status2 ? s.start + s.dur * s.status2[1] : s.start + s.dur;
     [[s.status, s.start, cut], s.status2 ? [s.status2[0], cut, s.start + s.dur] : null].forEach(p => {
