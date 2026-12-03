@@ -153,7 +153,7 @@
   if (man) {
     // words wrapped in <em> in the HTML are lit red; read in order they form a hidden sentence
     const parts = [];
-    man.childNodes.forEach(n => (n.textContent.trim().split(/\s+/).filter(Boolean)).forEach(w => parts.push(`<span class="w${n.nodeName === 'EM' ? ' hl' : ''}">${w}</span>`)));
+    man.childNodes.forEach(n => n.nodeName === 'BR' ? parts.push(n.outerHTML) : (n.textContent.trim().split(/\s+/).filter(Boolean)).forEach(w => parts.push(`<span class="w${n.nodeName === 'EM' ? ' hl' : ''}">${w}</span>`))); // a <br> in the HTML is kept
     man.innerHTML = parts.join(' ');
     const words = man.querySelectorAll('.w');
     // The last word lights while the whole paragraph is still on screen below the
