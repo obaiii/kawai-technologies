@@ -129,7 +129,6 @@ body.copy-off .hero-copy { opacity: 0; transform: translateY(-12px); }
 .roll[data-pulse] { transform-origin: left center; }
 .roll[data-pulse].landed { animation: accPulse 3s ease-in-out infinite; }
 @keyframes accPulse { 0%, 100% { transform: scale(1); text-shadow: 0 0 0 rgba(255,59,59,0); } 50% { transform: scale(1.07); text-shadow: 0 0 26px rgba(255,59,59,.55); } }
-@media (prefers-reduced-motion: reduce) { .roll[data-pulse].landed { animation: none; } }
 @keyframes rollLand { from { opacity: .25; transform: translateY(.18em); } to { opacity: 1; transform: none; } }
 .roll .digit { display: inline-block; height: 1em; overflow: hidden; vertical-align: top; }
 .roll .digit span { display: block; transition: transform 1.6s cubic-bezier(.2,.8,.2,1); }
@@ -261,6 +260,10 @@ body.copy-off .hero-copy { opacity: 0; transform: translateY(-12px); }
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; transition: none; }
   * { animation: none !important; }
+  /* gentle in-place effects still run with Reduce Motion on (as on many iPads): stat landing, the pulsing 1, the tab timer */
+  .roll-word.landed { animation: rollLand .4s cubic-bezier(.2,.8,.2,1) !important; }
+  .roll[data-pulse].landed { animation: accPulse 3s ease-in-out infinite !important; }
+  .tabs.cycling button[aria-selected="true"]::after { animation: tabfill var(--tab-ms, 6000ms) linear forwards !important; }
 }
 
 /* ===== HIGH-END LAYER ===== */

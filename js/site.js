@@ -37,8 +37,8 @@
   });
 
   // "Global": count up through the world's countries, then land on the word (about 2 s)
+  // (a number changing in place, not movement, so it also runs with Reduce Motion on, as many iPads have)
   document.querySelectorAll('.roll-word[data-count]').forEach(el => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const word = el.textContent.trim(), N = +el.dataset.count;
     el.setAttribute('aria-label', word); el.textContent = '0';
     let raf = 0, tmo = 0;
@@ -67,14 +67,14 @@
   };
   const tabRun = () => {
     clearTimeout(tabTimer); tabBar.classList.remove('cycling');
-    if (!tabSeen || tabHold || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!tabSeen || tabHold) return;
     void tabBar.offsetWidth; tabBar.classList.add('cycling');
     tabTimer = setTimeout(() => { showTab(tabCur + 1); tabRun(); }, TAB_MS);
   };
   tabBar.style.setProperty('--tab-ms', TAB_MS + 'ms');
   tabs.forEach((t, i) => t.addEventListener('click', () => { showTab(i); tabRun(); }));
-  tabWrap.addEventListener('mouseenter', e => { if (matchMedia('(hover: hover)').matches) { tabHold = true; tabRun(); } });
-  tabWrap.addEventListener('mouseleave', () => { tabHold = false; tabRun(); });
+  tabWrap.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { tabHold = true; tabRun(); } }); // touch never pauses
+  tabWrap.addEventListener('pointerleave', () => { if (tabHold) { tabHold = false; tabRun(); } });
   new IntersectionObserver(es => es.forEach(e => { tabSeen = e.isIntersecting; tabRun(); }), { threshold: 0.35 }).observe(document.querySelector('.tabpanes'));
 
   // nav
